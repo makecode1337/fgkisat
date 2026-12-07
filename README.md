@@ -72,7 +72,9 @@ python -m http.server -d site --bind 127.0.0.1 8080   # kokeilu: http://localhos
 
 ### Julkaisu GitHub Pagesiin
 
-Työnkulku `.github/workflows/publish.yml` ajaa testit, hakee datan ja julkaisee sivun kolmen tunnin välein.
+Työnkulku `.github/workflows/publish.yml` käynnistyy kerran tunnissa: se ajaa testit, hakee datan ja julkaisee
+sivun. Metrixiin lähtee pyyntö vain, jos edellisestä on kulunut vähintään kolme tuntia; muuten sivu kootaan
+tallennetusta datasta. Näin data päivittyy 3–4 tunnin välein, vaikka GitHub viivästää ajastettuja ajoja.
 Jos haku, testi tai tarkistus epäonnistuu, mitään ei julkaista ja aiempi sivu jää näkyviin.
 
 Repon asetukset ennen ensimmäistä ajoa:

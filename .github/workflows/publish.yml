@@ -8,11 +8,14 @@ name: Publish site
 
 on:
   schedule:
-    # Every 3 hours (Metrix allows one request every few hours), off the full hour (the start
-    # of an hour is the busiest time for scheduled runs). GitHub may delay scheduled runs, and
-    # it disables them in a public repository after 60 days without repository activity;
+    # Every hour, off the full hour (the start of an hour is the busiest time for scheduled
+    # runs). Metrix allows one request every few hours: a run fetches only when the previous
+    # request (failed ones included) was at least 3 hours ago, which app.metrix.sync.run_sync
+    # enforces; otherwise it rebuilds the site from the stored data. Hourly runs keep fetches
+    # 3-4 hours apart although GitHub delays scheduled runs by varying amounts. GitHub
+    # disables schedules in a public repository after 60 days without repository activity;
     # re-enable under Actions.
-    - cron: "17 */3 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
