@@ -82,8 +82,10 @@ Repon asetukset ennen ensimmäistä ajoa:
 1. **Settings → Secrets and variables → Actions → Secrets:** salaisuus `METRIX_INTEGRATION_CODE`, arvona
    Integration code. Ilman sitä työnkulku pysähtyy.
 2. **Settings → Secrets and variables → Actions → Variables:** muuttuja `HTTP_USER_AGENT`, jossa on sivun
-   osoite ja yhteystieto (esim. `frisbeegolfkisat/1.0 (+https://example.fi; yhteys@example.fi)`). Se kertoo
-   Metrixille ja Nominatimille, kuka pyyntöjä tekee. Ilman sitä työnkulku pysähtyy.
+   osoite ja yhteystieto (esim. `fgkisat/1.0 (+https://<tunnus>.github.io/fgkisat/;
+   https://github.com/<tunnus>/fgkisat/issues)`). Se kertoo Metrixille ja Nominatimille, kuka pyyntöjä tekee.
+   Ilman sitä työnkulku pysähtyy. Muuttujat eivät ole salaisuuksia, ja arvo voi näkyä julkisissa lokeissa:
+   käytä vain yhteystietoa, jonka saa julkaista.
 3. **Settings → Pages → Source:** "GitHub Actions".
 4. Aja työnkulku kerran käsin (Actions → Publish site → Run workflow).
 
@@ -177,7 +179,7 @@ enimmäisetäisyyden suodatin käyttävät niitä. Radan avaaminen piirtää rei
 ### Taustapalvelu ja työpöytäkuvake (Linux, valinnainen)
 
 `contrib/discgolf-dashboard.service` on systemd --user -yksikkö, joka ajaa palvelimen matalalla prioriteetilla.
-Se olettaa projektin olevan kansiossa `~/projects/discgolfMetrixDashboard`; muuta rivi `WorkingDirectory`, jos
+Se olettaa projektin olevan kansiossa `~/projects/fgkisat`; muuta rivi `WorkingDirectory`, jos
 se on muualla.
 
 ```sh
@@ -317,8 +319,7 @@ https://github.com/makecode1337/fgkisat/issues
   tarkoituksella, vanha data jää näkyviin ja sivu varoittaa vanhentuneista tiedoista vuorokauden jälkeen.
 - **Puuttuvat tiedot.** Rajapinnasta ei saa luokkia eikä luokkaehtoja, enimmäispelaajamäärää, SFL-tietoa,
   paikkakuntaa eikä kilpailun tyyppiä. Siksi sivulla ei ole luokkasuodatinta, luokkiin pääsyn arviointia,
-  täynnä-tietoa eikä SFL-merkintöjä; ne näkyvät Metrixissä. Aiempi, sivuja lukenut toteutus on tagissa
-  `ennen-rajapintaa`.
+  täynnä-tietoa eikä SFL-merkintöjä; ne näkyvät Metrixissä.
 - **Ilmoittautumisaika.** Jos kilpailulle ei ole Metrixissä ilmoittautumisaikaa, tila on "Ei
   ilmoittautumisaikaa": rajapinnasta ei näe, onko ilmoittautuminen auki ilman aikarajoja vai ei käytössä
   lainkaan. Ne jäävät pois, jos ilmoittautumissuodatin on päällä (määrä kerrotaan listassa). Ilmoittautuneiden

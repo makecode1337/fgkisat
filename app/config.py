@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     # put it in the site: only app.metrix.api sends it, and error messages are scrubbed of it.
     metrix_integration_code: SecretStr | None = None
 
-    http_user_agent: str = "discgolfMetrixDashboard/0.1 (personal local dashboard)"
+    http_user_agent: str = "fgkisat/0.1 (local version; +https://github.com/makecode1337/fgkisat)"
     metrix_base_url: str = "https://discgolfmetrix.com"
     nominatim_base_url: str = "https://nominatim.openstreetmap.org"
     # Driving distances/routes. Sends home coordinates to this server; set

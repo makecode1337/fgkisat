@@ -5,12 +5,12 @@
 #   systemctl --user enable discgolf-dashboard       # optional: start at login
 # Stop:  systemctl --user stop discgolf-dashboard
 [Unit]
-Description=discgolfMetrixDashboard (local web app, http://127.0.0.1:8765)
+Description=fgkisat (local web app, http://127.0.0.1:8765)
 After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/projects/discgolfMetrixDashboard
+WorkingDirectory=%h/projects/fgkisat
 ExecStart=/usr/bin/uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port 8765
 # Keep it out of the way while gaming.
 Nice=15

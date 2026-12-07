@@ -62,6 +62,6 @@ async def lifespan(app: FastAPI):
     stop.set()
 
 
-app = FastAPI(title="discgolfMetrixDashboard", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="fgkisat", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
 app.mount("/", StaticFiles(directory=PROJECT_ROOT / "static", html=True), name="static")
