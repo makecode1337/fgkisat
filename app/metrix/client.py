@@ -172,18 +172,21 @@ class CachingClient:
     def get_uncached(self, url: str, params: dict[str, str]) -> str:
         """Fetch `url` with query `params` without the disk cache and return the body.
 
-        For requests whose parameters hold a secret. `url` must not contain a query string.
-        Errors name only the host and path; the original exception is dropped rather than
-        chained, because httpx puts the full URL (with the secret) in its messages.
+        For requests whose parameters hold a secret. `url` must be https and must not contain
+        a query string. Redirects are not followed: the secret would go along to wherever the
+        response points. Errors name only the host and path; the original exception is dropped
+        rather than chained, because httpx puts the full URL (with the secret) in its messages.
         """
         parts = urlsplit(url)
         if parts.query:
             raise ValueError("pass query values in params, not in the url")
+        if parts.scheme != "https":
+            raise ValueError(f"a request that carries a secret must use https: {_safe_url_for_log(url)}")
         self._limiter(parts.netloc).wait()
         self.requests_made += 1
         failure = None
         try:
-            r = self._http.get(url, params=params)
+            r = self._http.get(url, params=params, follow_redirects=False)
         except (httpx.HTTPError, httpx.InvalidURL) as e:
             failure = type(e).__name__
         if failure is not None:
@@ -191,6 +194,9 @@ class CachingClient:
             log.warning("Request failed for %s: %s", _safe_url_for_log(url), failure)
             raise FetchError(f"request failed: {_safe_url_for_log(url)} ({failure})")
         log.debug("GET %s -> %s (uncached)", _safe_url_for_log(url), r.status_code)
+        if r.is_redirect:
+            target = _safe_url_for_log(r.headers.get("location", ""))
+            raise FetchError(f"HTTP {r.status_code} redirect from {_safe_url_for_log(url)} to {target} not followed")
         if r.status_code != 200:
             raise FetchError(f"HTTP {r.status_code} for {_safe_url_for_log(url)}")
         return r.text

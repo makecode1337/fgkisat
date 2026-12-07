@@ -265,3 +265,13 @@ def test_registration_bounds_are_timezone_aware(parsed):
     for c in parsed.competitions:
         for bound in (c.reg_start, c.reg_end):
             assert bound is None or (isinstance(bound, datetime) and bound.tzinfo is not None)
+
+
+@pytest.mark.parametrize("raw", [f"  {TEST_CODE}\n", f"\t{TEST_CODE} "])
+def test_whitespace_around_the_code_is_removed_once(tmp_path, raw):
+    s = make_settings(tmp_path, metrix_integration_code=raw)
+    assert s.metrix_integration_code.get_secret_value() == TEST_CODE
+
+
+def test_a_blank_code_counts_as_missing(tmp_path):
+    assert make_settings(tmp_path, metrix_integration_code="  \n").metrix_integration_code is None

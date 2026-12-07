@@ -57,6 +57,14 @@ jobs:
             echo "::error::Repository secret METRIX_INTEGRATION_CODE is not set"
             exit 1
           fi
+          # The leak check below searches for the exact value; with stray whitespace it
+          # would search for a string that is never sent.
+          case "$METRIX_INTEGRATION_CODE" in
+            *[[:space:]]*)
+              echo "::error::Repository secret METRIX_INTEGRATION_CODE contains spaces or line breaks; save it again without them"
+              exit 1
+              ;;
+          esac
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 

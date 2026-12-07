@@ -111,3 +111,24 @@ def test_cached_get_still_uses_the_disk_cache(tmp_path):
 def test_tests_cannot_reach_the_real_network():
     with pytest.raises(AssertionError, match="network access in tests"):
         httpx.get("https://discgolfmetrix.com/")
+
+
+def test_a_secret_request_does_not_follow_a_redirect(tmp_path):
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.host)
+        return httpx.Response(302, headers={"location": "https://elsewhere.example/api.php"})
+
+    c = client_with(tmp_path, handler)
+    with pytest.raises(FetchError) as e:
+        c.get_uncached(URL, PARAMS)
+    assert seen == ["discgolfmetrix.com"]
+    assert "elsewhere.example/api.php" in str(e.value) and TEST_CODE not in str(e.value)
+
+
+def test_a_secret_request_needs_https(tmp_path):
+    c = client_with(tmp_path, lambda r: httpx.Response(200, text="ok"))
+    with pytest.raises(ValueError):
+        c.get_uncached("http://discgolfmetrix.com/api.php", PARAMS)
+    assert c.requests_made == 0

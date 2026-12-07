@@ -55,6 +55,17 @@ class Settings(BaseSettings):
 
     data_dir: Path = PROJECT_ROOT / "data"
 
+    @field_validator("metrix_integration_code", mode="before")
+    @classmethod
+    def _strip_code(cls, v):
+        """Stray spaces or a line break around the code (easy to paste) are removed here, once,
+        so the request, the scrubbing of messages and the leak checks all use the same value."""
+        if isinstance(v, SecretStr):
+            v = v.get_secret_value()
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
+
     @field_validator("sync_interval_hours")
     @classmethod
     def _min_interval(cls, v: float) -> float:
