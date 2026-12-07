@@ -196,7 +196,7 @@ ON CONFLICT(id) DO UPDATE SET
 """
 
 
-def _row(c: ApiCompetition, run_id: int) -> dict:
+def _row(c: ApiCompetition, run_id: int, store_comment: bool = True) -> dict:
     return {
         "id": c.id,
         "parent_id": c.parent_id,
@@ -207,7 +207,7 @@ def _row(c: ApiCompetition, run_id: int) -> dict:
         "start_time": c.start_time,
         "course_id": c.course_id,
         "course_name": c.course_name or None,
-        "comment": c.comment or None,
+        "comment": (c.comment or None) if store_comment else None,
         "reg_start": c.reg_start.isoformat() if c.reg_start else None,
         "reg_end": c.reg_end.isoformat() if c.reg_end else None,
         "registered_players": c.registered_players,
@@ -285,7 +285,7 @@ def _sync(client: CachingClient, settings: Settings, now: datetime, run_id: int)
     STATE.phase = "store"
     with session(settings.db_path) as conn:  # one transaction: readers never see a half-done update
         _check_count(conn, comps, today, last_day)
-        conn.executemany(UPSERT, [_row(c, run_id) for c in comps])
+        conn.executemany(UPSERT, [_row(c, run_id, settings.store_comments) for c in comps])
         # Gone from the response: deleted, made private or moved out of the window.
         conn.execute("DELETE FROM competitions WHERE seen_run IS NOT ?", (run_id,))
         drop_finished(conn, today)

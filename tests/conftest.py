@@ -14,6 +14,13 @@ TEST_CODE = "TESTCODE0123456789abcdef"
 
 
 @pytest.fixture(autouse=True)
+def no_app_environment(monkeypatch):
+    """Settings read environment variables (the publish job sets some): tests must not."""
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+
+
+@pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     """Fail any test that would open a real connection. httpx.MockTransport still works."""
 

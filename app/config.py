@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # The local version's own scheduler. Set AUTO_SYNC=false when the same Integration code
     # also feeds the published site, so the two do not both fetch; "Päivitä" still works.
     auto_sync: bool = True
+    # Metrix's comment field, shown by the local version. Organisers write names and phone
+    # numbers there. The publish workflow sets STORE_COMMENTS=false: the public file never
+    # has comments, and its database is kept in the Actions cache, which other workflows of
+    # a public repository can read.
+    store_comments: bool = True
     manual_refresh_cooldown_s: int = 3600  # "Päivitä" in the local version, counted from the last run
     # One request covers at most 365 days, including the week the sync looks back.
     window_months: int = Field(default=6, ge=1, le=11)

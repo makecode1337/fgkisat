@@ -70,8 +70,9 @@ jobs:
 
       # data/ holds the database, Metrix's course registry (fetched at most once a day) and
       # Nominatim answers (kept 30 days), so a run makes one competitions request and rarely
-      # anything else. It never holds the Integration code (checked below) or competitions
-      # that are not public, which matters because other workflows can read this cache.
+      # anything else. It never holds the Integration code (checked below), competitions
+      # that are not public or organisers' comments (STORE_COMMENTS), which matters because
+      # other workflows can read this cache.
       - name: Restore fetch state
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -82,6 +83,9 @@ jobs:
       - name: Fetch competitions and build the site
         env:
           METRIX_INTEGRATION_CODE: ${{ secrets.METRIX_INTEGRATION_CODE }}
+          # Organisers' comments (names, phone numbers) are not needed for the public site and
+          # must not reach the database, which is kept in the Actions cache.
+          STORE_COMMENTS: "false"
         run: uv run --no-sync python -m app.export --site-dir site
 
       # Nominatim answers are reused for 30 days (app.geo.geocode.CACHE_MAX_AGE_S); older

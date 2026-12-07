@@ -115,6 +115,8 @@ Huomioita:
   (`static/app.js`). Pidä tästä kiinni uutta HTML:ää lisätessä.
 - Metrixin kommenttikenttä ("Lisätiedot") näkyy vain paikallisessa versiossa. Järjestäjät kirjoittavat siihen
   joskus nimensä ja puhelinnumeronsa, joten `app/export.py` jättää sen pois julkisesta datatiedostosta.
+  Työnkulku ei tallenna kommentteja edes tietokantaan (`STORE_COMMENTS=false`), koska kanta säilytetään
+  Actions-välimuistissa, jonka julkisen repon muut työnkulut voivat lukea.
 
 Verkkotunnusta käyttöön otettaessa: vahvista tunnus GitHubin tilin asetuksissa (Pages → Verified domains),
 laita Pages-asetuksista päälle "Enforce HTTPS" ja ota kaksivaiheinen tunnistus käyttöön sekä GitHubissa että

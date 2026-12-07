@@ -521,3 +521,12 @@ def test_an_interrupted_run_counts(env):
         conn.execute("INSERT INTO sync_runs (started_at, status) VALUES (?, 'running')", (NOW.isoformat(),))
     assert run(env, now=NOW + timedelta(hours=1), min_interval_s=None)["status"] == "too_soon"
     assert env.metrix.requests == []
+
+
+def test_comments_are_not_stored_when_turned_off(env):
+    """The publish workflow keeps its database in the Actions cache: no organiser comments there."""
+    no_comments = env.settings.model_copy(update={"store_comments": False})
+    assert run_sync(no_comments, now=NOW, client=env.client)["status"] == "ok"
+    stored = rows(env)
+    assert stored and all(r["comment"] is None for r in stored.values())
+    assert b"Sauna & kahvi" not in env.settings.db_path.read_bytes()
