@@ -151,6 +151,10 @@ Vanhemmasta versiosta päivitettäessä tietokannan kilpailut ja hakuhistoria ty
 ajomatkojen välimuisti säilyy. Vanhan profiilin tiedot poistuvat tiedostosta `data/settings.json`, kun oma
 sijainti seuraavan kerran asetetaan tai poistetaan.
 
+Palvelin kuuntelee vain omaa konetta (`127.0.0.1`). Se hyväksyy vain osoitteet `127.0.0.1` ja `localhost`,
+jotta toinen verkkosivu ei voi lukea kotisijaintia DNS rebinding -tempulla, eikä se tee muutoksia, joita
+toisen sivuston sivu lähettää selaimesi kautta (Origin-otsake).
+
 ### .env
 
 | Muuttuja | Pakollinen | Kuvaus |

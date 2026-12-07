@@ -40,7 +40,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(routes, "get_settings", lambda: s)
     monkeypatch.setattr(routes, "run_sync", fake_sync)
     monkeypatch.setattr(routes, "_last_manual_refresh", None)
-    return TestClient(app), s, calls, started
+    return TestClient(app, base_url="http://127.0.0.1:8765"), s, calls, started
 
 
 def add_run(settings, started_at, status="ok"):
@@ -104,3 +104,17 @@ def test_old_profile_is_dropped_from_the_settings_file(tmp_path):
     path.write_text(json.dumps({"profile": {"birth_year": 1985, "gender": "F"}}), encoding="utf-8")
     settings_store.set_home(path, 61.5, 23.8, "Koti")
     assert json.loads(path.read_text(encoding="utf-8")) == {"home": {"lat": 61.5, "lng": 23.8, "label": "Koti"}}
+
+
+def test_other_host_names_are_refused(server):
+    """DNS rebinding: a foreign domain resolving to 127.0.0.1 must not read the home location."""
+    client, *_ = server
+    assert client.get("/api/home", headers={"host": "evil.example"}).status_code == 400
+    assert client.get("/api/home", headers={"host": "localhost:8765"}).status_code == 200
+
+
+def test_writes_from_other_pages_are_refused(server):
+    client, s, calls, _ = server
+    r = client.post("/api/refresh", headers={"origin": "https://evil.example"})
+    assert r.status_code == 403 and calls == []
+    assert client.post("/api/refresh", headers={"origin": "http://127.0.0.1:8765"}).json() == {"started": True}
