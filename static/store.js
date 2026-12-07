@@ -126,7 +126,14 @@
     const r = await api.fetch(api.dataUrl, opts);
     if (!r.ok) throw new ApiError(r.status, api.dataUrl);
     const d = await r.json();
-    if (!d || d.schema_version !== SCHEMA_VERSION || !Array.isArray(d.competitions)) {
+    if (
+      !d ||
+      d.schema_version !== SCHEMA_VERSION ||
+      !Array.isArray(d.competitions) ||
+      typeof d.generated_at !== "string" ||
+      !d.window ||
+      typeof d.window.to !== "string"
+    ) {
       throw new ApiError(500, "unsupported data file");
     }
     return d;
@@ -231,7 +238,7 @@
     const crit = criteriaFromQuery(q, built.home !== null);
     const res = Core.applyFilters(views, crit);
     const visible = views.filter((v) => !v.hidden_reason);
-    const parents = {};
+    const parents = Object.create(null); // keys are series names from the data
     for (const v of views) if (v.hidden_reason === "series_parent") parents[v.name] = { id: v.id, url: v.url };
     return {
       series: Core.summarizeSeries(res.items, parents),

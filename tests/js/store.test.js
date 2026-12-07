@@ -193,6 +193,37 @@ test("unsupported data file version is rejected", async () => {
   }
 });
 
+test("a data file without its window or fetch time is rejected", async () => {
+  for (const drop of ["window", "generated_at"]) {
+    delete require.cache[require.resolve(path.join(__dirname, "..", "..", "static", "store.js"))];
+    const Fresh = require(path.join(__dirname, "..", "..", "static", "store.js"));
+    Fresh.storage = memoryStorage();
+    const doc = Object.assign({}, vectors.export);
+    delete doc[drop];
+    Fresh.fetch = async () => ({ ok: true, status: 200, json: async () => doc });
+    const s = await Fresh.request("/api/status", {});
+    assert.equal(s.last_success_at, null, drop);
+    assert.equal(s.last_run.status, "error", drop);
+  }
+});
+
+test("a series may be called __proto__", async () => {
+  // Series names come from the data and are used as object keys.
+  const row = {
+    id: 990002, name: "Osakilpailu", parent_name: "__proto__", date_start: "2026-12-05", date_end: "2026-12-05",
+    start_time: null, course_name: "Rata", lat: 60.2, lng: 24.9, location_source: "course_id",
+    location_note: null, reg_start: null, reg_end: null, registered_players: null, pdga_tier: null,
+    hidden_reason: null, warnings: [],
+  };
+  const parent = Object.assign({}, row, { id: 990001, name: "__proto__", parent_name: null, date_end: "2026-12-30", hidden_reason: "series_parent" });
+  const { Api } = freshApi("2026-12-01T12:00:00+00:00", Object.assign({}, vectors.export, { competitions: [parent, row] }));
+  await Api.request("/api/status", {});
+  const res = await Api.request(ALL, {});
+  assert.equal(res.series.length, 1);
+  assert.equal(res.series[0].name, "__proto__");
+  assert.equal(res.series[0].parent_id, 990001);
+});
+
 /** A separate copy of the module: no document in memory, no state from other tests. */
 function freshApi(now, doc) {
   delete require.cache[require.resolve(path.join(__dirname, "..", "..", "static", "store.js"))];

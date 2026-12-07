@@ -522,7 +522,7 @@ const isWeekly = (c) => WEEKLY_NAME_RE.test(fold(c.name));
 
 function compItemHtml(c) {
   return `
-      <li data-id="${c.id}" data-st="${c.registration_status}" tabindex="0">
+      <li data-id="${esc(c.id)}" data-st="${esc(c.registration_status)}" tabindex="0">
         <div class="li-top">
           <span class="li-name">${nameHtml(c)}</span>
           ${distanceHtml(c)}
@@ -588,7 +588,7 @@ function renderSeries(series, searching = false) {
         .map((id) => byId.get(id))
         .filter(Boolean)
         .map(
-          (c) => `<li data-id="${c.id}" tabindex="0"><span class="dot ${REG_CLASS[c.registration_status]}"></span>
+          (c) => `<li data-id="${esc(c.id)}" tabindex="0"><span class="dot ${REG_CLASS[c.registration_status]}"></span>
             <b>${esc(dateText(c))}</b> ${esc(c.name.split(" → ").slice(1).join(" → ") || c.name)}
             <span class="muted">· ${esc((c.course_name || "paikka ei tiedossa").split(" → ")[0])}${
               c.distance_km != null ? ` · ${distanceShort(c)}` : c.lat == null ? " · 📍?" : ""
@@ -657,7 +657,7 @@ document.addEventListener("click", (e) => {
 
 const TABS = { comps: "#comp-list", series: "#series-list", weekly: "#weekly-list" };
 function showTab(which) {
-  if (!(which in TABS)) which = "comps";
+  if (!Object.prototype.hasOwnProperty.call(TABS, which)) which = "comps";
   for (const [name, sel] of Object.entries(TABS)) {
     $(sel).hidden = name !== which;
     $("#tab-" + name).classList.toggle("active", name === which);
@@ -809,7 +809,7 @@ function panelDetailHtml(c) {
 function panelRowHtml(c, active) {
   const { series, title } = nameParts(c);
   const when = isMultiDay(c) ? `${fmtDayShort(c.date_start)} – ${fmtDayShort(c.date_end)}` : `${fmtDayShort(c.date_start)}${hasTime(c) ? ` klo ${c.start_time}` : ""}`;
-  return `<li data-id="${c.id}" data-st="${c.registration_status}" tabindex="0" class="${active ? "active" : ""}">
+  return `<li data-id="${esc(c.id)}" data-st="${esc(c.registration_status)}" tabindex="0" class="${active ? "active" : ""}">
       <span class="vp-row-date">${esc(when)}</span>
       <span class="vp-row-name">${esc(title)}</span>
       ${series ? `<span class="vp-row-series">${esc(series)}</span>` : ""}
@@ -1059,19 +1059,25 @@ function applyWindow(w) {
   $("#f-date-from").min = w.from;
 }
 (async function init() {
-  const s = await refreshStatus();
-  state.lastSuccess = s.last_success_at;
-  state.home = await api("/api/home");
-  renderHome();
-  resetFilters();
-  applyWindow(s.window);
-  state.initialized = true;
-  // Deep links: ?q=<search text> and ?open=<competition id>
-  const params = new URLSearchParams(location.search);
-  if (params.get("q")) $("#list-search").value = params.get("q");
-  await loadCompetitions();
-  if (params.get("open")) focusCompetition(+params.get("open"));
-  if (!s.sync.running) setInterval(refreshStatus, 60000);
+  // Polled every minute from the start; while a sync runs, refreshStatus polls faster itself.
+  setInterval(() => refreshStatus().catch(() => {}), 60000);
+  try {
+    const s = await refreshStatus();
+    state.lastSuccess = s.last_success_at;
+    state.home = await api("/api/home");
+    renderHome();
+    resetFilters();
+    applyWindow(s.window);
+    state.initialized = true;
+    // Deep links: ?q=<search text> and ?open=<competition id>
+    const params = new URLSearchParams(location.search);
+    if (params.get("q")) $("#list-search").value = params.get("q");
+    await loadCompetitions();
+    if (params.get("open")) focusCompetition(+params.get("open"));
+  } catch (e) {
+    console.error(e);
+    $("#status-text").textContent = "Sivun lataus epäonnistui – lataa sivu uudelleen";
+  }
 })();
 
 // ---------------------------------------------------------------- legend
