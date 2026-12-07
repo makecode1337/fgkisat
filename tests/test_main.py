@@ -1,14 +1,18 @@
-"""The local version's scheduler must not send requests more often than Metrix allows."""
+"""The local version's scheduler must not send requests more often than Metrix allows.
+
+Skipped where FastAPI is not installed (the publish job)."""
 
 import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app import main
-from app.db import connect, init_db
-from tests.conftest import make_settings
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import main  # noqa: E402
+from app.db import connect, init_db  # noqa: E402
+from tests.conftest import make_settings  # noqa: E402
 
 
 def add_run(settings, started_at: datetime, status: str, requests_made: int) -> None:
