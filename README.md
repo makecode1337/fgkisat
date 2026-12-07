@@ -134,6 +134,7 @@ Avaa <http://127.0.0.1:8765>. Ensimmäisellä käynnistyksellä data haetaan tau
 rajapintaan ja ratarekisteriin, minkä jälkeen uusien kilpailupaikkojen sijainnit haetaan Nominatimista (yksi
 haku sekunnissa; tyhjällä välimuistilla muutama minuutti, sen jälkeen sekunteja). Sen jälkeen data päivittyy `SYNC_INTERVAL_HOURS` välein,
 kun sovellus on käynnissä. "Päivitä"-painike hakee uudelleen aikaisintaan tunnin kuluttua edellisestä hausta.
+Myös epäonnistunut haku lasketaan: virheen jälkeen uutta pyyntöä ei lähetetä ennen kuin väli on kulunut.
 
 Vanhemmasta versiosta päivitettäessä tietokannan kilpailut ja hakuhistoria tyhjennetään ja haetaan uudelleen;
 ajomatkojen välimuisti säilyy. Vanhan profiilin tiedot poistuvat tiedostosta `data/settings.json`, kun oma
@@ -287,7 +288,9 @@ Metrix antoi luvan 1.12.2026 näillä ehdoilla, ja sivu noudattaa niitä:
 
 - Rajapintaa saa käyttää; Metrixin julkisia sivuja ei lueta skripteillä.
 - Yksi kutsu muutaman tunnin välein. Automaattinen haku tehdään enintään kolmen tunnin välein ja käsin
-  enintään kerran tunnissa.
+  enintään kerran tunnissa. Raja tarkistetaan haun yhteydessä (`run_sync`) tietokantaan tallennetusta
+  edellisestä pyynnöstä, epäonnistuneet mukaan lukien. Siksi työnkulun ajaminen käsin tai uudelleen, tai
+  `app.export`in toistuva ajo, ei lisää pyyntöjä: liian pian ajettu haku kokoaa sivun tallennetusta datasta.
 - Integration code pysyy palvelimella (GitHubin salaisuutena tai tiedostossa `.env`) eikä päädy sivun koodiin.
 - Sivu on ei-kaupallinen, mainitsee Metrixin ja ohjaa ilmoittautumaan Metrixiin.
 

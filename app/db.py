@@ -109,3 +109,17 @@ def last_successful_sync(conn: sqlite3.Connection) -> sqlite3.Row | None:
 
 def latest_sync(conn: sqlite3.Connection) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM sync_runs ORDER BY id DESC LIMIT 1").fetchone()
+
+
+def last_request_run(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    """The latest sync run that may have sent a request to Metrix, whatever its outcome.
+
+    Only a failed run known to have ended before any request (requests_made = 0, e.g.
+    without the Integration code) is skipped. A run still marked running counts even though
+    its requests_made is not written yet (the column defaults to 0), and so does one whose
+    process died.
+    """
+    return conn.execute(
+        "SELECT * FROM sync_runs WHERE status != 'error' OR requests_made IS NULL OR requests_made > 0 "
+        "ORDER BY id DESC LIMIT 1"
+    ).fetchone()

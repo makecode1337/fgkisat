@@ -32,8 +32,8 @@ def server(tmp_path, monkeypatch):
     calls = []
     started = threading.Event()
 
-    def fake_sync(settings):
-        calls.append(settings)
+    def fake_sync(settings, **kw):
+        calls.append((settings, kw))
         started.set()
         return {"status": "ok"}
 

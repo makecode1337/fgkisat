@@ -8,7 +8,7 @@ httpx.MockTransport; Nominatim is replaced by a lookup table.
 import json
 import logging
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
@@ -113,8 +113,10 @@ def env(tmp_path, monkeypatch):
     client.close()
 
 
-def run(env, now=NOW):
-    return run_sync(env.settings, now=now, client=env.client)
+def run(env, now=NOW, min_interval_s=0.0):
+    """One sync. Most tests run several at the same moment, so the interval check is off
+    unless a test passes min_interval_s=None (the settings' interval)."""
+    return run_sync(env.settings, now=now, client=env.client, min_interval_s=min_interval_s)
 
 
 def rows(env) -> dict[int, dict]:
@@ -484,3 +486,38 @@ def test_current_database_survives_init(tmp_path):
     conn.close()
     init_db(p)
     assert connect(p).execute("SELECT COUNT(*) FROM competitions").fetchone()[0] == 1
+
+
+# ------------------------------------------------------------------ request interval
+
+
+def test_no_request_within_the_interval(env):
+    assert run(env, min_interval_s=None)["status"] == "ok"
+    sent = len(env.metrix.requests)
+    r = run(env, now=NOW + timedelta(hours=2, minutes=59), min_interval_s=None)
+    assert r == {"status": "too_soon", "retry_after_s": 60}
+    assert len(env.metrix.requests) == sent and len(runs(env)) == 1
+    assert run(env, now=NOW + timedelta(hours=3), min_interval_s=None)["status"] == "ok"
+
+
+def test_a_failed_request_waits_the_same_interval(env):
+    env.metrix.api_error = httpx.ConnectError
+    assert run(env, min_interval_s=None)["status"] == "error"
+    env.metrix.api_error = None
+    assert run(env, now=NOW + timedelta(hours=1), min_interval_s=None)["status"] == "too_soon"
+    assert len(env.metrix.api_requests()) == 1
+
+
+def test_a_run_that_sent_nothing_does_not_count(env):
+    no_code = env.settings.model_copy(update={"metrix_integration_code": None})
+    assert run_sync(no_code, now=NOW, client=env.client)["status"] == "error"
+    assert env.metrix.requests == []
+    assert run(env, now=NOW + timedelta(minutes=1), min_interval_s=None)["status"] == "ok"
+
+
+def test_an_interrupted_run_counts(env):
+    """A run left 'running' (its process died) may have sent its request."""
+    with session(env.settings.db_path) as conn:
+        conn.execute("INSERT INTO sync_runs (started_at, status) VALUES (?, 'running')", (NOW.isoformat(),))
+    assert run(env, now=NOW + timedelta(hours=1), min_interval_s=None)["status"] == "too_soon"
+    assert env.metrix.requests == []

@@ -1,0 +1,57 @@
+"""The local version's scheduler must not send requests more often than Metrix allows."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from app import main
+from app.db import connect, init_db
+from tests.conftest import make_settings
+
+
+def add_run(settings, started_at: datetime, status: str, requests_made: int) -> None:
+    conn = connect(settings.db_path)
+    conn.execute(
+        "INSERT INTO sync_runs (started_at, finished_at, status, requests_made) VALUES (?, ?, ?, ?)",
+        (started_at.isoformat(), started_at.isoformat(), status, requests_made),
+    )
+    conn.commit()
+    conn.close()
+
+
+@pytest.fixture
+def local(tmp_path, monkeypatch):
+    s = make_settings(tmp_path)
+    init_db(s.db_path)
+    calls = []
+
+    def failing_sync(settings, **kw):
+        calls.append(kw)
+        add_run(settings, datetime.now(UTC), "error", 1)  # the request went out and failed
+        return {"status": "error"}
+
+    monkeypatch.setattr(main, "get_settings", lambda: s)
+    monkeypatch.setattr(main, "run_sync", failing_sync)
+    return s, calls
+
+
+def test_a_failed_fetch_is_not_retried_at_every_check(local):
+    _, calls = local
+    for _ in range(3):
+        main._tick()
+    assert len(calls) == 1
+
+
+def test_a_sync_is_due_only_after_the_interval(local):
+    s, _ = local
+    assert main._sync_due()
+    add_run(s, datetime.now(UTC) - timedelta(hours=3, minutes=1), "error", 1)
+    assert main._sync_due()
+    add_run(s, datetime.now(UTC) - timedelta(hours=2), "ok", 2)
+    assert not main._sync_due()
+
+
+def test_a_run_without_requests_does_not_delay_the_next(local):
+    s, _ = local
+    add_run(s, datetime.now(UTC) - timedelta(minutes=5), "error", 0)
+    assert main._sync_due()

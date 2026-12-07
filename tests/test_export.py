@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -142,4 +143,36 @@ def test_export_without_any_successful_sync_fails(tmp_path):
     out = tmp_path / "competitions.json"
     with pytest.raises(ExportError):
         export(s, out, sync=False)
+    assert not out.exists()
+
+
+def _add_recent_request(settings: Settings, status: str) -> None:
+    conn = connect(settings.db_path)
+    recent = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    conn.execute(
+        "INSERT INTO sync_runs (started_at, finished_at, status, requests_made) VALUES (?, ?, ?, 1)",
+        (recent, recent, status),
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_a_fetch_too_soon_builds_the_site_from_stored_data(tmp_path):
+    """Running the job again (by hand, or a re-run) must not send another request."""
+    s = _settings(tmp_path)
+    _seed(s)
+    _add_recent_request(s, "error")
+    out = tmp_path / "site" / "data" / "competitions.json"
+    data = export(s, out)  # the test has no network: a request would fail the test
+    assert data["generated_at"] == "2026-11-14T23:31:00+00:00"
+    assert [c["id"] for c in json.loads(out.read_text(encoding="utf-8"))["competitions"]] == [10, 20]
+
+
+def test_a_fetch_too_soon_without_stored_data_fails(tmp_path):
+    s = _settings(tmp_path)
+    init_db(s.db_path)
+    _add_recent_request(s, "error")
+    out = tmp_path / "site" / "data" / "competitions.json"
+    with pytest.raises(ExportError):
+        export(s, out)
     assert not out.exists()

@@ -14,7 +14,7 @@ from app.filters import Criteria, apply_filters, build_view, summarize_series
 from app.geo import geocode, routing
 from app.geo.distance import Point
 from app.metrix.client import FetchError
-from app.metrix.sync import STATE, add_months, run_sync
+from app.metrix.sync import STATE, add_months, run_sync, seconds_until_request_allowed
 
 router = APIRouter(prefix="/api")
 
@@ -167,12 +167,16 @@ def refresh():
             return {"started": False, "reason": "already_running"}
         now = datetime.now(UTC)
         with session(s.db_path) as conn:
-            last = latest_sync(conn)
-        starts = [t for t in (_last_manual_refresh, last and datetime.fromisoformat(last["started_at"])) if t]
-        if starts:
-            elapsed = (now - max(starts)).total_seconds()
-            if elapsed < s.manual_refresh_cooldown_s:
-                return {"started": False, "reason": "cooldown", "retry_after_s": int(s.manual_refresh_cooldown_s - elapsed)}
+            wait = seconds_until_request_allowed(conn, now, s.manual_refresh_cooldown_s)
+        # A click right after another is refused even before that run is in the database.
+        if _last_manual_refresh is not None:
+            since_click = (now - _last_manual_refresh).total_seconds()
+            wait = max(wait, int(s.manual_refresh_cooldown_s - since_click))
+        if wait > 0:
+            return {"started": False, "reason": "cooldown", "retry_after_s": wait}
         _last_manual_refresh = now
-    threading.Thread(target=run_sync, args=(s,), daemon=True, name="manual-sync").start()
+    threading.Thread(
+        target=run_sync, args=(s,), kwargs={"min_interval_s": s.manual_refresh_cooldown_s},
+        daemon=True, name="manual-sync",
+    ).start()
     return {"started": True}

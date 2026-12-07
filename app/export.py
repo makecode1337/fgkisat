@@ -6,7 +6,9 @@ that depends on the viewer or the clock (registration status, distances, sorting
 computed in the browser and must not be baked in here.
 
 If the sync fails, the existing data file is left untouched and the process exits non-zero,
-so the published site keeps showing the previous data.
+so the published site keeps showing the previous data. If the previous request to Metrix was
+too recent, nothing is fetched and the site is built from the stored data: running the job
+more often (or by hand) never means more requests.
 """
 
 from __future__ import annotations
@@ -103,7 +105,10 @@ def export(settings: Settings, out: Path, sync: bool = True) -> dict:
     init_db(settings.db_path)
     if sync:
         result = run_sync(settings)
-        if result.get("status") != "ok":
+        if result.get("status") == "too_soon":
+            log.info("Building the site from the stored data; the next fetch is allowed in %d min",
+                     -(-result["retry_after_s"] // 60))
+        elif result.get("status") != "ok":
             raise ExportError(f"sync failed: {result.get('error') or result.get('status')}")
     with session(settings.db_path) as conn:
         data = build_export(conn, settings)

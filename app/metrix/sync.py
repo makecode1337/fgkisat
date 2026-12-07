@@ -8,12 +8,17 @@ Requests per run:
 
 If the fetch fails or the response looks wrong, the database is not touched: the
 previous data stays and so does the published site.
+
+Metrix allows one request every few hours. run_sync enforces the interval itself, counting
+failed runs too, so no caller (scheduler, "Päivitä", the export job, a re-run workflow) can
+send requests more often.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -21,7 +26,7 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.config import Settings
-from app.db import session
+from app.db import last_request_run, session
 from app.geo import geocode
 from app.metrix import api
 from app.metrix.api import ApiCompetition
@@ -307,14 +312,46 @@ def _sync(client: CachingClient, settings: Settings, now: datetime, run_id: int)
     }
 
 
-def run_sync(settings: Settings, now: datetime | None = None, client: CachingClient | None = None) -> dict:
+def seconds_until_request_allowed(conn, now: datetime, min_interval_s: float) -> int:
+    """Seconds until the next request to Metrix is allowed; 0 when it is allowed now.
+
+    Counted from the start of the latest run that may have sent a request, whether it
+    succeeded or not.
+    """
+    last = last_request_run(conn)
+    if last is None:
+        return 0
+    elapsed = (now - datetime.fromisoformat(last["started_at"])).total_seconds()
+    return max(0, math.ceil(min_interval_s - elapsed))
+
+
+def run_sync(
+    settings: Settings,
+    now: datetime | None = None,
+    client: CachingClient | None = None,
+    min_interval_s: float | None = None,
+) -> dict:
     """Run one refresh. Returns a summary dict. Thread-safe via STATE.lock.
 
-    `client` is for tests; a client passed in is not closed here.
+    Nothing is sent, and {"status": "too_soon"} is returned, when a request went to Metrix
+    less than `min_interval_s` ago (default: sync_interval_hours; the "Päivitä" button passes
+    its own cooldown). `client` is for tests; a client passed in is not closed here.
     """
     if not STATE.lock.acquire(blocking=False):
         return {"status": "already_running"}
     now = now or datetime.now(UTC)
+    interval = settings.sync_interval_hours * 3600 if min_interval_s is None else min_interval_s
+    try:
+        with session(settings.db_path) as conn:
+            wait = seconds_until_request_allowed(conn, now, interval)
+    except BaseException:
+        STATE.lock.release()
+        raise
+    if wait > 0:
+        STATE.lock.release()
+        log.info("No request to Metrix: the previous one was less than %.1f h ago; next allowed in %d min",
+                 interval / 3600, math.ceil(wait / 60))
+        return {"status": "too_soon", "retry_after_s": wait}
     run_ts = now.isoformat()
     STATE.running, STATE.started_at, STATE.last_error = True, now, None
     STATE.phase, STATE.done, STATE.total = "fetch", 0, 0

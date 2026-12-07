@@ -12,34 +12,40 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router
 from app.config import PROJECT_ROOT, get_settings
-from app.db import init_db, last_successful_sync, session
-from app.metrix.sync import run_sync
+from app.db import init_db, session
+from app.metrix.sync import run_sync, seconds_until_request_allowed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 # httpx request logging is silenced in app.metrix.client.
 log = logging.getLogger("app")
 
-CHECK_EVERY_S = 300  # how often the scheduler wakes up to check staleness
+CHECK_EVERY_S = 300  # how often the scheduler wakes up to check whether a sync is due
 
 
-def _is_stale() -> bool:
+def _sync_due() -> bool:
+    """True when no request went to Metrix within sync_interval_hours.
+
+    Failed runs count as well: an error is retried after the same interval, not at every
+    check. run_sync enforces the same limit; this only keeps the log quiet.
+    """
     s = get_settings()
     with session(s.db_path) as conn:
-        ok = last_successful_sync(conn)
-    if not ok:
-        return True
-    age_h = (datetime.now(UTC) - datetime.fromisoformat(ok["finished_at"])).total_seconds() / 3600
-    return age_h >= s.sync_interval_hours
+        return seconds_until_request_allowed(conn, datetime.now(UTC), s.sync_interval_hours * 3600) == 0
+
+
+def _tick() -> None:
+    """One scheduler check."""
+    try:
+        if _sync_due():
+            log.info("Starting scheduled sync")
+            run_sync(get_settings())
+    except Exception:
+        log.exception("Scheduled sync crashed")
 
 
 def _scheduler(stop: threading.Event) -> None:
     while not stop.is_set():
-        try:
-            if _is_stale():
-                log.info("Data is stale, starting scheduled sync")
-                run_sync(get_settings())
-        except Exception:
-            log.exception("Scheduled sync crashed")
+        _tick()
         stop.wait(CHECK_EVERY_S)
 
 
