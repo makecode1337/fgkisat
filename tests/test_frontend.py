@@ -67,8 +67,19 @@ def test_content_security_policy_keeps_the_browser_away_from_metrix():
     policy = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', HTML).group(1)
     directives = {d.split()[0]: d.split()[1:] for d in (x.strip() for x in policy.split(";")) if d}
     assert directives["connect-src"] == ["'self'", "https://nominatim.openstreetmap.org"]
-    assert directives["script-src"] == ["'self'"]
+    assert directives["script-src"] == ["'self'"]  # no inline scripts, no eval
     assert "discgolfmetrix" not in policy
+
+
+def test_content_security_policy_stays_strict():
+    policy = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', HTML).group(1)
+    directives = {d.split()[0]: d.split()[1:] for d in (x.strip() for x in policy.split(";")) if d}
+    assert directives["default-src"] == ["'self'"]
+    assert directives["object-src"] == ["'none'"]
+    assert directives["base-uri"] == ["'none'"]
+    assert directives["form-action"] == ["'self'"]
+    assert directives["img-src"] == ["'self'", "data:", "https://tile.openstreetmap.org"]
+    assert "'unsafe-eval'" not in policy
 
 
 def test_no_separator_before_a_value_that_may_be_empty():
