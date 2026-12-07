@@ -33,7 +33,7 @@ Samasta koodista on kaksi versiota:
 | `static/store.js` | Vastaa selaimessa samoihin `/api/…`-kutsuihin kuin palvelin |
 | `static/vendor/leaflet/` | Karttakirjasto Leaflet 1.9.4 muuttamattomana (npm-paketin `dist/`) |
 | `.github/workflows/publish.yml` | Ajastettu haku ja julkaisu GitHub Pagesiin |
-| `tests/` | Testit; testiaineisto on keksittyä tai julkista dataa ilman kommentteja |
+| `tests/` | Testit; testiaineisto on keksittyä tai anonymisoitua |
 
 ## Integration code
 
@@ -287,8 +287,10 @@ Node-testit tarvitsevat Noden (ei npm-paketteja) ja paikallisen version testit F
 niitä ei ole asennettu.
 
 Vertailutestin tilannekuvan (`tests/fixtures/parity_db.json`) voi päivittää kannasta komennolla
-`uv run python -m tests.parity_vectors --snapshot data/app.db`. Kommentit korvataan automaattisesti, mutta
-**käy kilpailujen nimet läpi ennen commitointia** ja ajaa testit.
+`uv run python -m tests.parity_vectors --snapshot data/app.db`. Tilannekuva anonymisoidaan automaattisesti:
+nimet, radat, osoitteet ja tunnisteet korvataan keksityillä, koordinaatteja siirretään hieman ja kommentit
+korvataan. Päivämäärät, ilmoittautumisajat ja sarjarakenne säilyvät, koska testit tarvitsevat niitä.
+`tests/test_fixtures_privacy.py` tarkistaa, ettei aineistoon jää oikeita nimiä. Aja testit ennen commitointia.
 
 ## Mistä data tulee
 

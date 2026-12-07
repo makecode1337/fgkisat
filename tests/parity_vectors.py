@@ -8,7 +8,8 @@ feeds the same inputs to core.js and requires identical results.
     python -m tests.parity_vectors --out vectors.json --db data/app.db   # live local database
     python -m tests.parity_vectors --snapshot data/app.db      # refresh the committed snapshot
 
-Homes here are made up. Never read the user's real settings in this module.
+Homes here are made up. Never read the user's real settings in this module. The snapshot
+is anonymized (see `anonymize`): it keeps what the filters use, not Metrix's content.
 """
 
 from __future__ import annotations
@@ -24,10 +25,14 @@ from pathlib import Path
 from app.config import Settings
 from app.db import connect, init_db
 from app.export import build_export
-from app.filters import Criteria, apply_filters, build_view, summarize_series
+from app.filters import FINLAND_BBOX, Criteria, apply_filters, build_view, summarize_series
 from app.geo.distance import Point
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "parity_db.json"
+# Made-up ids start here: above the edge rows (9000001...) and far above Metrix's own ids.
+ANON_ID_BASE = 9_300_000
+# Made-up names carry Finnish letters, so text handling is still exercised.
+ANON_WORDS = ["Äänekoski", "Pöytyä", "Långvik", "Ähtäri", "Kärsämäki", "Ylöjärvi", "Mänttä", "Öja"]
 BASE_URL = "https://discgolfmetrix.com"
 
 NOWS = [
@@ -76,8 +81,70 @@ EDGE_ROWS = [
          reg_start="2026-12-01T00:00:00+02:00"),
 ]
 
+def _in_finland(lat: float, lng: float) -> bool:
+    lat_min, lat_max, lng_min, lng_max = FINLAND_BBOX
+    return lat_min <= lat <= lat_max and lng_min <= lng <= lng_max
+
+
+def anonymize(rows: list[dict]) -> list[dict]:
+    """Replace everything that identifies a real competition with made-up values.
+
+    Kept: dates, times, registration windows, player counts, PDGA tiers, hidden reasons,
+    location sources, warnings and the series structure: what the filters work on.
+    Replaced: ids (their order kept), names, series names, course names (the " → " split
+    into venue and layout kept), location notes, and coordinates, each place moved a few
+    kilometres but kept on the same side of the Finland box.
+    """
+    rows = sorted(rows, key=lambda r: r["id"])
+    ids = sorted({r["id"] for r in rows} | {r["parent_id"] for r in rows if r["parent_id"] is not None})
+    new_id = {old: ANON_ID_BASE + i + 1 for i, old in enumerate(ids)}
+    new_course = {old: i + 1 for i, old in enumerate(sorted({r["course_id"] for r in rows if r["course_id"]}))}
+    series = sorted({r["parent_name"] for r in rows if r["parent_name"]})
+    names = {old: f"Sarja {i + 1} {ANON_WORDS[i % len(ANON_WORDS)]}" for i, old in enumerate(series)}
+    venues: dict[str, str] = {}
+    layouts: dict[str, str] = {}
+    notes: dict[str, str] = {}
+    places: dict[tuple, tuple] = {}
+    rng = random.Random(20261207)
+
+    def label(table: dict, key: str, prefix: str) -> str:
+        return table.setdefault(key, f"{prefix} {len(table) + 1}")
+
+    def course(name: str | None) -> str | None:
+        if not name:
+            return name
+        venue, *rest = name.split(" → ")
+        return " → ".join([label(venues, venue, "Rata"), *(label(layouts, x, "Layout") for x in rest)])
+
+    def moved(lat: float | None, lng: float | None) -> tuple:
+        if lat is None or lng is None:
+            return lat, lng
+        if (lat, lng) not in places:
+            dlat, dlng = rng.uniform(-0.03, 0.03), rng.uniform(-0.05, 0.05)
+            new = (round(lat + dlat, 6), round(lng + dlng, 6))
+            if _in_finland(*new) != _in_finland(lat, lng):
+                new = (round(lat - dlat, 6), round(lng - dlng, 6))
+            places[(lat, lng)] = new
+        return places[(lat, lng)]
+
+    out = []
+    for n, r in enumerate(rows, 1):
+        r = dict(r)
+        r["id"] = new_id[r["id"]]
+        r["parent_id"] = new_id.get(r["parent_id"])
+        r["course_id"] = new_course.get(r["course_id"])
+        if r["name"]:
+            r["name"] = names.get(r["name"]) or f"Kilpailu {n} {ANON_WORDS[n % len(ANON_WORDS)]}"
+        r["parent_name"] = names.get(r["parent_name"])
+        r["course_name"] = course(r["course_name"])
+        r["location_note"] = label(notes, r["location_note"], "Paikka") if r["location_note"] else None
+        r["lat"], r["lng"] = moved(r["lat"], r["lng"])
+        out.append(r)
+    return out
+
+
 def snapshot(db_path: Path) -> dict:
-    """Dump the competitions table of a database (public Metrix data only).
+    """Dump the competitions table of a database (public Metrix data only), anonymized.
 
     Comments are replaced: organisers write their names and phone numbers there, and the
     tests only need to know whether a comment exists.
@@ -88,7 +155,7 @@ def snapshot(db_path: Path) -> dict:
     for r in rows:
         if r["comment"]:
             r["comment"] = "Comment text"
-    return {"competitions": rows}
+    return {"competitions": anonymize(rows)}
 
 
 def _load(conn, data: dict) -> None:

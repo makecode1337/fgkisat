@@ -43,3 +43,16 @@ def test_api_fixture_is_made_up():
 def test_snapshot_comments_are_replaced():
     rows = json.loads((FIXTURES / "parity_db.json").read_text(encoding="utf-8"))["competitions"]
     assert {r["comment"] for r in rows} <= {None, "Comment text"}
+
+
+def test_snapshot_is_anonymized():
+    """parity_db.json comes from real public data; only made-up names and ids may remain."""
+    rows = json.loads((FIXTURES / "parity_db.json").read_text(encoding="utf-8"))["competitions"]
+    word = r"[A-Za-zÅÄÖåäö]+"
+    for r in rows:
+        assert r["id"] > 9_300_000 and (r["parent_id"] is None or r["parent_id"] > 9_300_000), r["id"]
+        assert r["name"] == "" or re.fullmatch(rf"(Kilpailu|Sarja) \d+ {word}", r["name"]), r["name"]
+        assert r["parent_name"] is None or re.fullmatch(rf"Sarja \d+ {word}", r["parent_name"]), r["parent_name"]
+        assert r["course_name"] is None or re.fullmatch(r"Rata \d+( → Layout \d+)*", r["course_name"]), r["course_name"]
+        assert r["location_note"] is None or re.fullmatch(r"Paikka \d+", r["location_note"]), r["location_note"]
+        assert r["course_id"] is None or r["course_id"] < 1000
