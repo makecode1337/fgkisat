@@ -24,6 +24,8 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from app.filters import FINLAND_BBOX
+
 # Nominatim result categories that plausibly describe a disc golf venue.
 VENUE_CATEGORIES = {"leisure", "amenity", "building", "sport", "tourism", "club"}
 IGNORED_VENUES = {"", "tba", "tbd", "-", "?", "ilmoitetaan myöhemmin"}
@@ -72,7 +74,7 @@ class CourseRegistry:
                 lng=lng if valid else None,
             )
             cid = str(c.get("ID") or "").strip()
-            if cid.isdigit():
+            if cid.isascii() and cid.isdigit():
                 self._by_id[int(cid)] = entry
             name = norm(c.get("Fullname") or c.get("Name"))
             if name:
@@ -92,6 +94,19 @@ class CourseRegistry:
 
     def by_id(self, course_id: int | None) -> RegistryEntry | None:
         return self._by_id.get(course_id) if course_id is not None else None
+
+
+def _nominatim_coords(r: dict) -> tuple[float, float] | None:
+    """A Nominatim result's coordinates, or None when they are missing, not numbers or not
+    in Finland (a name can match a place abroad)."""
+    try:
+        lat, lng = float(r["lat"]), float(r["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    lat_min, lat_max, lng_min, lng_max = FINLAND_BBOX
+    if not (math.isfinite(lat) and math.isfinite(lng) and lat_min <= lat <= lat_max and lng_min <= lng <= lng_max):
+        return None
+    return lat, lng
 
 
 def _unique_venue(results: list[dict]) -> dict | None:
@@ -149,6 +164,7 @@ def resolve(
         return None
     for q in nominatim_queries(venue, city):
         r = _unique_venue(geocode(q))
-        if r:
-            return Location(float(r["lat"]), float(r["lon"]), "nominatim", r.get("display_name", q))
+        coords = _nominatim_coords(r) if r else None
+        if coords:
+            return Location(*coords, "nominatim", r.get("display_name", q))
     return None

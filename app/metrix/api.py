@@ -87,7 +87,8 @@ def redact(text: str, secret: str | None) -> str:
 
 def _int(v) -> int | None:
     s = str(v).strip() if v is not None else ""
-    return int(s) if s.isdigit() else None
+    # isdigit() alone accepts characters such as "²" that int() rejects.
+    return int(s) if s.isascii() and s.isdigit() else None
 
 
 def _date(v) -> date | None:

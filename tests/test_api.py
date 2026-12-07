@@ -275,3 +275,14 @@ def test_whitespace_around_the_code_is_removed_once(tmp_path, raw):
 
 def test_a_blank_code_counts_as_missing(tmp_path):
     assert make_settings(tmp_path, metrix_integration_code="  \n").metrix_integration_code is None
+
+
+def test_odd_digit_characters_do_not_stop_the_parse():
+    """"²".isdigit() is true but int("²") fails: one such value must not stop the whole fetch."""
+    rows = raw_rows()
+    public = next(r for r in rows if r["Visibility"] == "public")
+    public["PlayersCount"] = "²"
+    public["CourseID"] = "١٢"  # Arabic-Indic digits
+    result = parse_competitions(doc(rows))
+    c = next(c for c in result.competitions if c.id == int(public["ID"]))
+    assert c.registered_players is None and c.course_id is None

@@ -127,3 +127,18 @@ def test_registry_rows_with_bad_values_are_ignored():
     assert resolve("Kenttä A", reg, None).source == "course_registry"
     assert resolve("Kenttä B", reg, None) is None
     assert resolve("", reg, None, course_id=7) is None
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"lat": "not a number", "lon": "25.0", "category": "leisure"},
+        {"lon": "25.0", "category": "leisure"},
+        {"lat": "nan", "lon": "25.0", "category": "leisure"},
+        {"lat": "48.85", "lon": "2.35", "category": "leisure"},  # Paris: a name match abroad
+    ],
+    ids=["text", "missing", "nan", "abroad"],
+)
+def test_unusable_nominatim_coordinates_give_no_location(result):
+    g = fake_geocode({"Puisto": [result]})
+    assert resolve("Puisto", None, g) is None
