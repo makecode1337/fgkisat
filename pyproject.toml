@@ -1,0 +1,26 @@
+[project]
+name = "discgolf-metrix-dashboard"
+version = "0.1.0"
+description = "Map of Finnish disc golf competitions from the Disc Golf Metrix API"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28.1",
+    "pydantic-settings>=2.16.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.uv]
+package = false
+# The local server version needs the "server" group. The publish workflow leaves it out.
+default-groups = ["dev", "server"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+server = [
+    "fastapi>=0.162.4",
+    "uvicorn[standard]>=0.54.0",
+]

@@ -1,0 +1,26 @@
+# systemd --user unit. Install:
+#   cp contrib/discgolf-dashboard.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user start discgolf-dashboard        # run now
+#   systemctl --user enable discgolf-dashboard       # optional: start at login
+# Stop:  systemctl --user stop discgolf-dashboard
+[Unit]
+Description=discgolfMetrixDashboard (local web app, http://127.0.0.1:8765)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/discgolfMetrixDashboard
+ExecStart=/usr/bin/uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port 8765
+# Keep it out of the way while gaming.
+Nice=15
+CPUWeight=20
+IOWeight=20
+MemoryMax=300M
+# uv exits with 143 after forwarding SIGTERM; treat that as a clean stop.
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

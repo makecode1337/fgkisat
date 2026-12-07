@@ -1,0 +1,16 @@
+# Template: the install command in the README replaces @PROJECT_DIR@ with the project path.
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Frisbeegolfkisat
+GenericName=Frisbeegolfkilpailut kartalla
+Comment=Suomen frisbeegolfkilpailut Disc Golf Metrixistä kartalla
+Exec=@PROJECT_DIR@/contrib/open-dashboard.sh
+Icon=@PROJECT_DIR@/assets/icon.svg
+Terminal=false
+Categories=Utility;Maps;
+Actions=stop;
+
+[Desktop Action stop]
+Name=Pysäytä taustapalvelu
+Exec=@PROJECT_DIR@/contrib/open-dashboard.sh stop

@@ -1,0 +1,61 @@
+{
+ "courses": [
+  {
+   "ID": "64",
+   "ParentID": "2605",
+   "Name": "18-Par 58",
+   "Fullname": "Talin frisbeegolfpuisto &rarr; 18-Par 58",
+   "Type": "2",
+   "CountryCode": "FI",
+   "Area": "Uusimaa",
+   "City": "Helsinki",
+   "Location": null,
+   "X": "60.21315136048605",
+   "Y": "24.846823667701187",
+   "Enddate": "2017-06-01"
+  },
+  {
+   "ID": "13946",
+   "ParentID": null,
+   "Name": "Sompion koulu",
+   "Fullname": "Sompion koulu",
+   "Type": "2",
+   "CountryCode": "FI",
+   "Area": "Uusimaa",
+   "City": "Kerava",
+   "Location": null,
+   "X": "",
+   "Y": "",
+   "Enddate": null
+  },
+  {
+   "ID": "25763",
+   "ParentID": "19298",
+   "Name": "x3 - Par 81",
+   "Fullname": "Frisbeegolfrata Eura &rarr; x3 - Par 81",
+   "Type": "2",
+   "CountryCode": "FI",
+   "Area": "Satakunta",
+   "City": "Eura",
+   "Location": null,
+   "X": "61.122635885904344",
+   "Y": "22.14725198172826",
+   "Enddate": null
+  },
+  {
+   "ID": "31150",
+   "ParentID": "3029",
+   "Name": "Puolarmaarin LED-rata",
+   "Fullname": "Puolarmaarin frisbeegolfrata &rarr; Puolarmaarin LED-rata",
+   "Type": "2",
+   "CountryCode": "FI",
+   "Area": "Uusimaa",
+   "City": "Espoo",
+   "Location": null,
+   "X": "60.17656769028531",
+   "Y": "24.697806262335774",
+   "Enddate": null
+  }
+ ],
+ "Errors": []
+}

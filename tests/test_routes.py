@@ -1,0 +1,106 @@
+"""The local server version's API. Skipped where FastAPI is not installed (the publish job)."""
+
+import json
+import threading
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import settings_store  # noqa: E402
+from app.api import routes  # noqa: E402
+from app.db import connect, init_db  # noqa: E402
+from app.filters import CompetitionView  # noqa: E402
+from app.main import app  # noqa: E402
+from tests.conftest import make_settings  # noqa: E402
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    s = make_settings(tmp_path, driving_enabled=False)
+    init_db(s.db_path)
+    conn = connect(s.db_path)
+    conn.execute(
+        "INSERT INTO competitions (id, name, date_start, date_end, course_name, lat, lng, location_source, "
+        "reg_end, registered_players, pdga_tier) VALUES (1, 'Kisa', '2099-06-01', '2099-06-01', 'Rata', "
+        "60.2, 24.9, 'course_id', '2099-05-30T20:00:00+03:00', 5, 'C')"
+    )
+    conn.commit()
+    conn.close()
+    calls = []
+    started = threading.Event()
+
+    def fake_sync(settings):
+        calls.append(settings)
+        started.set()
+        return {"status": "ok"}
+
+    monkeypatch.setattr(routes, "get_settings", lambda: s)
+    monkeypatch.setattr(routes, "run_sync", fake_sync)
+    monkeypatch.setattr(routes, "_last_manual_refresh", None)
+    return TestClient(app), s, calls, started
+
+
+def add_run(settings, started_at, status="ok"):
+    conn = connect(settings.db_path)
+    conn.execute(
+        "INSERT INTO sync_runs (started_at, finished_at, status) VALUES (?, ?, ?)",
+        (started_at.isoformat(), started_at.isoformat(), status),
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_competitions(server):
+    client, *_ = server
+    data = client.get("/api/competitions").json()
+    assert data["count"] == 1 and "eligibility_available" not in data
+    (item,) = data["items"]
+    assert set(item) == set(CompetitionView.__dataclass_fields__)
+    assert (item["pdga_tier"], item["registration_status"]) == ("C", "open")
+    assert data["excluded_unknown"] == {"registration": 0, "duration": 0, "distance": 0}
+
+
+def test_unknown_filters_of_earlier_versions_are_ignored(server):
+    client, *_ = server
+    assert client.get("/api/competitions?sfl=yes&divisions=MPO&hide_full=true&eligibility=yes").json()["count"] == 1
+
+
+def test_removed_routes_are_gone(server):
+    client, *_ = server
+    assert client.get("/api/divisions").status_code == 404
+    assert client.get("/api/profile").status_code == 404
+    assert client.put("/api/profile", json={"metrix_rating": 900}).status_code in (404, 405)
+
+
+def test_refresh_waits_an_hour_after_the_last_run(server):
+    client, s, calls, _ = server
+    add_run(s, datetime.now(UTC) - timedelta(minutes=20))
+    r = client.post("/api/refresh").json()
+    assert r["started"] is False and r["reason"] == "cooldown"
+    assert 39 * 60 <= r["retry_after_s"] <= 40 * 60
+    assert calls == []
+
+
+def test_refresh_starts_a_sync_when_the_last_run_is_old(server):
+    client, s, calls, started = server
+    add_run(s, datetime.now(UTC) - timedelta(hours=4))
+    assert client.post("/api/refresh").json() == {"started": True}
+    assert started.wait(5) and len(calls) == 1
+    # A second click right after is refused, even before the run is in the database.
+    assert client.post("/api/refresh").json()["reason"] == "cooldown"
+
+
+def test_short_fetch_intervals_are_raised(tmp_path):
+    """Metrix allows one request every few hours; settings cannot ask for more."""
+    s = make_settings(tmp_path, manual_refresh_cooldown_s=60, sync_interval_hours=0.5)
+    assert s.manual_refresh_cooldown_s == 3600 and s.sync_interval_hours == 3.0
+
+
+def test_old_profile_is_dropped_from_the_settings_file(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"profile": {"birth_year": 1985, "gender": "F"}}), encoding="utf-8")
+    settings_store.set_home(path, 61.5, 23.8, "Koti")
+    assert json.loads(path.read_text(encoding="utf-8")) == {"home": {"lat": 61.5, "lng": 23.8, "label": "Koti"}}

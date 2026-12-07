@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Map pin with a disc golf basket inside -->
+  <path d="M64 6c-24.3 0-44 19.2-44 43 0 31.5 44 73 44 73s44-41.5 44-73C108 25.2 88.3 6 64 6z" fill="#2f7d4f"/>
+  <circle cx="64" cy="49" r="31" fill="#ffffff"/>
+  <!-- basket: top band, chains, tray, pole -->
+  <rect x="44" y="30" width="40" height="5" rx="2.5" fill="#1d2420"/>
+  <g stroke="#8a948f" stroke-width="2" fill="none">
+    <path d="M48 35 L58 53"/><path d="M56 35 L61 53"/><path d="M64 35 V53"/>
+    <path d="M72 35 L67 53"/><path d="M80 35 L70 53"/>
+  </g>
+  <path d="M45 53h38l-4 9H49z" fill="#d39a1f"/>
+  <rect x="62" y="62" width="4" height="12" fill="#1d2420"/>
+  <rect x="54" y="73" width="20" height="3" rx="1.5" fill="#1d2420"/>
+</svg>

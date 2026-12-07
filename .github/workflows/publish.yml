@@ -1,0 +1,127 @@
+# Fetches competitions from the Disc Golf Metrix API on a schedule and publishes the static
+# site to GitHub Pages. If the fetch, a test or a check fails, nothing is deployed and the
+# previously published site (with its older data) stays up.
+#
+# This workflow handles the Metrix Integration code, a repository secret. Never add a
+# pull_request or pull_request_target trigger: code from a pull request must not run here.
+name: Publish site
+
+on:
+  schedule:
+    # Every 3 hours (Metrix allows one request every few hours), off the full hour (the start
+    # of an hour is the busiest time for scheduled runs). GitHub may delay scheduled runs, and
+    # it disables them in a public repository after 60 days without repository activity;
+    # re-enable under Actions.
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Identifies this site to Metrix and Nominatim (site address and a contact).
+      # Set it under Settings -> Secrets and variables -> Actions -> Variables.
+      HTTP_USER_AGENT: ${{ vars.HTTP_USER_AGENT }}
+    steps:
+      # Actions are pinned to commits; the comment names the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require an identifying User-Agent
+        run: |
+          if [ -z "$HTTP_USER_AGENT" ]; then
+            echo "::error::Repository variable HTTP_USER_AGENT is not set"
+            exit 1
+          fi
+
+      # The code is given only to the steps that need it, never to the whole job.
+      # Set it under Settings -> Secrets and variables -> Actions -> Secrets.
+      - name: Require the Metrix Integration code
+        env:
+          METRIX_INTEGRATION_CODE: ${{ secrets.METRIX_INTEGRATION_CODE }}
+        run: |
+          if [ -z "$METRIX_INTEGRATION_CODE" ]; then
+            echo "::error::Repository secret METRIX_INTEGRATION_CODE is not set"
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      # The site build needs no web server: leave out FastAPI and uvicorn.
+      - name: Install dependencies
+        run: uv sync --frozen --no-group server
+
+      # Tests run without the code and cannot open network connections.
+      - name: Run tests
+        run: uv run --no-sync pytest -q
+
+      # data/ holds the database, Metrix's course registry (fetched at most once a day) and
+      # Nominatim answers (kept 30 days), so a run makes one competitions request and rarely
+      # anything else. It never holds the Integration code (checked below) or competitions
+      # that are not public, which matters because other workflows can read this cache.
+      - name: Restore fetch state
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data
+          key: metrix-data-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: metrix-data-
+
+      - name: Fetch competitions and build the site
+        env:
+          METRIX_INTEGRATION_CODE: ${{ secrets.METRIX_INTEGRATION_CODE }}
+        run: uv run --no-sync python -m app.export --site-dir site
+
+      - name: Drop cached responses older than two weeks
+        if: always()
+        run: |
+          if [ -d data/cache ]; then
+            find data/cache -type f -mtime +14 -delete
+          fi
+
+      # Runs even after a failure, because the fetch state below is saved in that case too.
+      - name: Check that the code is in no output
+        id: no-code
+        if: always()
+        env:
+          METRIX_INTEGRATION_CODE: ${{ secrets.METRIX_INTEGRATION_CODE }}
+        run: |
+          if [ -n "$METRIX_INTEGRATION_CODE" ] && grep -rqsF -- "$METRIX_INTEGRATION_CODE" site data; then
+            echo "::error::The Integration code was found in site/ or data/; nothing is saved or published"
+            exit 1
+          fi
+
+      # Saved even when the fetch failed, so the registry and Nominatim answers are kept,
+      # but never when the check above failed or did not run.
+      # The attempt number keeps the key unique when a run is re-run.
+      - name: Save fetch state
+        if: always() && steps.no-code.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data
+          key: metrix-data-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
