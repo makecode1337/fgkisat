@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # Metrix allows one competitions request every few hours. Both limits are floors: smaller
     # values are raised to them.
     sync_interval_hours: float = Field(default=3.0)
+    # The local version's own scheduler. Set AUTO_SYNC=false when the same Integration code
+    # also feeds the published site, so the two do not both fetch; "Päivitä" still works.
+    auto_sync: bool = True
     manual_refresh_cooldown_s: int = 3600  # "Päivitä" in the local version, counted from the last run
     # One request covers at most 365 days, including the week the sync looks back.
     window_months: int = Field(default=6, ge=1, le=11)

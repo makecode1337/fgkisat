@@ -1,8 +1,10 @@
 """The local version's scheduler must not send requests more often than Metrix allows."""
 
+import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import main
 from app.db import connect, init_db
@@ -55,3 +57,14 @@ def test_a_run_without_requests_does_not_delay_the_next(local):
     s, _ = local
     add_run(s, datetime.now(UTC) - timedelta(minutes=5), "error", 0)
     assert main._sync_due()
+
+
+@pytest.mark.parametrize("auto_sync", [True, False])
+def test_auto_sync_setting_controls_the_scheduler(tmp_path, monkeypatch, auto_sync):
+    s = make_settings(tmp_path, auto_sync=auto_sync)
+    ran = threading.Event()
+    monkeypatch.setattr(main, "get_settings", lambda: s)
+    monkeypatch.setattr(main, "_scheduler", lambda stop: ran.set())
+    with TestClient(main.app):
+        pass
+    assert ran.wait(2 if auto_sync else 0.2) is auto_sync

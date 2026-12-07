@@ -138,6 +138,10 @@ haku sekunnissa; tyhjällä välimuistilla muutama minuutti, sen jälkeen sekunt
 kun sovellus on käynnissä. "Päivitä"-painike hakee uudelleen aikaisintaan tunnin kuluttua edellisestä hausta.
 Myös epäonnistunut haku lasketaan: virheen jälkeen uutta pyyntöä ei lähetetä ennen kuin väli on kulunut.
 
+**Jos sama Integration code on myös julkaistun sivun käytössä**, aseta paikallisen version `.env`-tiedostoon
+`AUTO_SYNC=false`. Muuten sekä GitHubin työnkulku että paikallinen versio hakevat kumpikin muutaman tunnin
+välein, ja Metrix saa kaksinkertaisen määrän pyyntöjä. Päivitä-painike toimii asetuksesta riippumatta.
+
 Vanhemmasta versiosta päivitettäessä tietokannan kilpailut ja hakuhistoria tyhjennetään ja haetaan uudelleen;
 ajomatkojen välimuisti säilyy. Vanhan profiilin tiedot poistuvat tiedostosta `data/settings.json`, kun oma
 sijainti seuraavan kerran asetetaan tai poistetaan.

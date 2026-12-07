@@ -54,8 +54,10 @@ async def lifespan(app: FastAPI):
     s = get_settings()
     init_db(s.db_path)
     stop = threading.Event()
-    t = threading.Thread(target=_scheduler, args=(stop,), daemon=True, name="sync-scheduler")
-    t.start()
+    if s.auto_sync:
+        threading.Thread(target=_scheduler, args=(stop,), daemon=True, name="sync-scheduler").start()
+    else:
+        log.info("Automatic sync is off (AUTO_SYNC=false); the refresh button still fetches")
     yield
     stop.set()
 
