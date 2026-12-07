@@ -105,8 +105,9 @@ Huomioita:
 - Sivulla ei ole palvelinta, tietokantaa, kirjautumista, evästeitä eikä kävijäseurantaa.
 - Oma sijainti tallentuu vain selaimen `localStorage`en. Etäisyydet lasketaan selaimessa. Aiempien versioiden
   tallentama profiili (rating, syntymävuosi, sukupuoli) poistetaan selaimesta automaattisesti.
-- Selain ottaa yhteyttä vain kolmeen paikkaan: sivun omaan osoitteeseen, OpenStreetMapin laattapalvelimeen
-  (karttakuvat) ja Nominatimiin (osoitehaku, vain kun käyttäjä painaa Hae). Selain ei ota yhteyttä Metrixiin.
+- Selain ottaa yhteyttä vain kolmeen paikkaan: sivun omaan osoitteeseen (GitHub Pages, joka näkee kävijän
+  IP-osoitteen), OpenStreetMapin laattapalvelimeen (karttakuvat) ja Nominatimiin (osoitehaku, vain kun
+  käyttäjä painaa Hae). Selain ei ota yhteyttä Metrixiin.
 - `index.html`:n Content-Security-Policy sallii skriptit vain sivun omasta osoitteesta ja yhteydet vain edellä
   mainittuihin palveluihin. Jos lisäät uuden ulkoisen palvelun, lisää se myös sinne.
 - Rajapinta palauttaa myös kilpailuja, jotka eivät ole Metrixissä julkisia (`Visibility: link-only`). Ne
