@@ -36,6 +36,9 @@ jobs:
     steps:
       # Actions are pinned to commits; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing is pushed, so the token need not stay in .git/config for later steps.
+          persist-credentials: false
 
       - name: Require an identifying User-Agent
         run: |
@@ -81,11 +84,13 @@ jobs:
           METRIX_INTEGRATION_CODE: ${{ secrets.METRIX_INTEGRATION_CODE }}
         run: uv run --no-sync python -m app.export --site-dir site
 
-      - name: Drop cached responses older than two weeks
+      # Nominatim answers are reused for 30 days (app.geo.geocode.CACHE_MAX_AGE_S); older
+      # files are of no use and are dropped.
+      - name: Drop cached responses older than 30 days
         if: always()
         run: |
           if [ -d data/cache ]; then
-            find data/cache -type f -mtime +14 -delete
+            find data/cache -type f -mtime +30 -delete
           fi
 
       # Runs even after a failure, because the fetch state below is saved in that case too.
