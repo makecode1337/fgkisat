@@ -33,7 +33,7 @@ Samasta koodista on kaksi versiota:
 | `static/store.js` | Vastaa selaimessa samoihin `/api/…`-kutsuihin kuin palvelin |
 | `static/vendor/leaflet/` | Karttakirjasto Leaflet 1.9.4 muuttamattomana (npm-paketin `dist/`) |
 | `.github/workflows/publish.yml` | Ajastettu haku ja julkaisu GitHub Pagesiin |
-| `tests/` | Testit; testiaineisto on keksittyä tai anonymisoitua |
+| `tests/` | Testit. Kilpailut ovat keksittyjä tai anonymisoituja, mutta osa radoista on oikeita: neljän radan tiedot on otettu Metrixin julkisesta ratarekisteristä |
 
 ## Integration code
 
