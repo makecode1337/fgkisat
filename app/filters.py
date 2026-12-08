@@ -17,7 +17,8 @@ from app.geo.distance import DistanceProvider, HaversineProvider, Point, haversi
 # Rough bounding box of Finland incl. Åland; used only to flag suspicious coordinates.
 FINLAND_BBOX = (59.3, 70.2, 19.0, 31.7)  # lat_min, lat_max, lng_min, lng_max
 
-# "unknown": Metrix has no registration period for the competition.
+# "unknown": Metrix has no registration period for the competition, or the status cannot be
+# told right now because a bound is known only roughly (e.g. a day without a time).
 RegStatus = Literal["open", "not_yet_open", "closed", "unknown"]
 RegFilter = Literal["open", "not_open", "any"]
 
@@ -55,16 +56,36 @@ class CompetitionView:
         return asdict(self)
 
 
+def bound_range(bound: str) -> tuple[datetime | None, datetime | None]:
+    """Earliest and latest moment of a registration bound; None for an open end.
+
+    A bound is exact ("2027-04-15T18:00:00+03:00") or the interval it certainly lies in
+    ("earliest/latest", ".." for an open end), as app.metrix.api writes it.
+    """
+    first, slash, last = bound.partition("/")
+    if not slash:
+        last = first
+    return (
+        None if first == ".." else datetime.fromisoformat(first),
+        None if last == ".." else datetime.fromisoformat(last),
+    )
+
+
 def registration_status(row: dict, now: datetime) -> RegStatus:
     start, end = row.get("reg_start"), row.get("reg_end")
     if not start and not end:
         return "unknown"
-    # Metrix omits a bound when it is not restricted (e.g. only an end time).
-    if start and now < datetime.fromisoformat(start):
+    s_first, s_last = bound_range(start) if start else (None, None)
+    e_first, e_last = bound_range(end) if end else (None, None)
+    if s_first is not None and now < s_first:
         return "not_yet_open"
-    if end and now > datetime.fromisoformat(end):
+    if e_last is not None and now > e_last:
         return "closed"
-    return "open"
+    # Metrix omits a bound when it is not restricted (e.g. only an end time). A bound known
+    # only roughly says nothing while `now` is within its interval.
+    opened = not start or (s_last is not None and now >= s_last)
+    still_open = not end or (e_first is not None and now <= e_first)
+    return "open" if opened and still_open else "unknown"
 
 
 def duration_days(row: dict) -> int | None:

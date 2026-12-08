@@ -177,9 +177,11 @@ test("status reports data age and a failed load", async () => {
 });
 
 test("unsupported data file version is rejected", async () => {
-  assert.equal(vectors.export.schema_version, 2);
+  assert.equal(vectors.export.schema_version, 3);
   // Version 1 is the format of the page-reading fetch, with fields this version cannot use.
-  for (const version of [1, 3, 999, undefined]) {
+  // Version 2 is refused too: the check is exact, so pages and data files of different
+  // versions never meet (a version 2 page would read an interval bound as "open").
+  for (const version of [1, 2, 4, 999, undefined]) {
     // Fresh module state: no document in memory yet.
     delete require.cache[require.resolve(path.join(__dirname, "..", "..", "static", "store.js"))];
     const Fresh = require(path.join(__dirname, "..", "..", "static", "store.js"));

@@ -80,42 +80,53 @@ def test_missing_values_stay_unknown(by_id):
 
 def test_registration_window_in_winter_and_summer_time(by_id):
     winter = by_id[9100001]
-    assert winter.reg_start.isoformat() == "2027-01-10T18:00:00+02:00"
-    assert winter.reg_end.isoformat() == "2027-01-21T21:00:00+02:00"
+    assert winter.reg_start == "2027-01-10T18:00:00+02:00"
+    assert winter.reg_end == "2027-01-21T21:00:00+02:00"
     summer = by_id[9100002]
-    assert summer.reg_end.isoformat() == "2027-06-10T23:59:00+03:00"
-    assert summer.reg_end.utcoffset() == timedelta(hours=3)
+    assert summer.reg_end == "2027-06-10T23:59:00+03:00"  # Finnish summer time
 
 
 def test_registration_end_only(by_id):
     c = by_id[9100020]
     assert c.reg_start is None
-    assert c.reg_end.isoformat() == "2027-02-18T18:00:00+02:00"
+    assert c.reg_end == "2027-02-18T18:00:00+02:00"
 
 
-def test_registration_start_without_time_starts_at_midnight(by_id):
+# Nothing is assumed: a bound Metrix gives only roughly is stored as the interval it
+# certainly lies in ("earliest/latest"), and the status stays unknown within it.
+
+
+def test_registration_start_without_time_is_the_whole_day(by_id):
     c = by_id[9100012]
-    assert c.reg_start.isoformat() == "2027-02-08T00:00:00+02:00"
+    assert c.reg_start == "2027-02-08T00:00:00+02:00/2027-02-08T23:59:59+02:00"
     assert c.warnings == ()
 
 
-def test_registration_end_without_time_is_end_of_day_with_warning(by_id):
+def test_registration_end_without_time_is_the_whole_day(by_id):
     c = by_id[9100061]
-    assert c.reg_end.isoformat() == "2027-04-15T23:59:59+03:00"
-    assert c.warnings == ("registration end has no time; end of day assumed",)
+    assert c.reg_end == "2027-04-15T00:00:00+03:00/2027-04-15T23:59:59+03:00"
+    assert c.warnings == ()
 
 
-def test_missing_time_zone_assumes_helsinki_and_warns_once(by_id):
+def test_missing_time_zone_spans_every_offset_and_warns_once(by_id):
+    """The same clock time from UTC+14 to UTC-12: no zone is guessed, Helsinki included."""
     c = by_id[9100060]
-    assert c.reg_start.isoformat() == "2027-03-01T10:00:00+02:00"
-    assert c.reg_end.isoformat() == "2027-04-08T22:00:00+03:00"
-    assert c.warnings == ("registration time zone missing; Europe/Helsinki assumed",)
+    assert c.reg_start == "2027-03-01T10:00:00+14:00/2027-03-01T10:00:00-12:00"
+    assert c.reg_end == "2027-04-08T22:00:00+14:00/2027-04-08T22:00:00-12:00"
+    assert c.warnings == ("registration time zone missing",)
 
 
-def test_unknown_time_zone_leaves_the_window_unknown(by_id):
+def test_unknown_time_zone_spans_every_offset(by_id):
     c = by_id[9100062]
-    assert c.reg_start is None and c.reg_end is None
+    assert c.reg_start == "2027-04-01T10:00:00+14:00/2027-04-01T10:00:00-12:00"
+    assert c.reg_end == "2027-04-20T20:00:00+14:00/2027-04-20T20:00:00-12:00"
     assert c.warnings == ("unknown registration time zone 'Mars/Olympus'",)
+
+
+def test_missing_time_and_time_zone_span_the_day_at_every_offset():
+    row = dict(raw_rows()[0], RegistrationEndTime=None, RegistrationTimezone="")
+    c = parse_competitions(doc([row])).competitions[0]
+    assert c.reg_end == "2027-01-21T00:00:00+14:00/2027-01-21T23:59:59-12:00"
 
 
 def test_only_a_time_zone_means_no_window_and_no_warning(by_id):
@@ -123,11 +134,28 @@ def test_only_a_time_zone_means_no_window_and_no_warning(by_id):
     assert c.reg_start is None and c.reg_end is None and c.warnings == ()
 
 
-def test_invalid_registration_time_leaves_that_bound_unknown():
+def test_no_registration_dates_mean_no_window_even_without_a_time_zone():
+    row = dict(raw_rows()[0], RegistrationStartDate=None, RegistrationStartTime=None, RegistrationEndDate="",
+               RegistrationEndTime="", RegistrationTimezone=None)
+    c = parse_competitions(doc([row])).competitions[0]
+    assert c.reg_start is None and c.reg_end is None and c.warnings == ()
+
+
+def test_invalid_registration_time_keeps_only_the_day():
     row = dict(raw_rows()[0], RegistrationEndTime="25:99")
     c = parse_competitions(doc([row])).competitions[0]
-    assert c.reg_start is not None and c.reg_end is None
+    assert c.reg_start == "2027-01-10T18:00:00+02:00"
+    assert c.reg_end == "2027-01-21T00:00:00+02:00/2027-01-21T23:59:59+02:00"
     assert c.warnings == ("invalid registration end time",)
+
+
+def test_invalid_registration_date_is_not_known_at_all():
+    """Metrix gives the bound but it cannot be read: it exists, so the window is not "none"."""
+    row = dict(raw_rows()[0], RegistrationStartDate="2027-13-45")
+    c = parse_competitions(doc([row])).competitions[0]
+    assert c.reg_start == "../.."
+    assert c.reg_end == "2027-01-21T21:00:00+02:00"
+    assert c.warnings == ("invalid registration start date",)
 
 
 # ------------------------------------------------------------- visibility
@@ -261,10 +289,18 @@ def test_redact():
     assert redact("nothing here", "") == "nothing here"
 
 
-def test_registration_bounds_are_timezone_aware(parsed):
+def test_registration_bounds_are_iso_text_with_an_offset(parsed):
+    """Each bound is exact or an "earliest/latest" interval, and every moment has its offset."""
+    shapes = set()
     for c in parsed.competitions:
         for bound in (c.reg_start, c.reg_end):
-            assert bound is None or (isinstance(bound, datetime) and bound.tzinfo is not None)
+            if bound is None or bound == "../..":
+                continue
+            moments = [datetime.fromisoformat(p) for p in bound.split("/")]
+            assert len(moments) in (1, 2) and all(m.tzinfo is not None for m in moments), bound
+            assert moments[0] <= moments[-1], bound
+            shapes.add(len(moments))
+    assert shapes == {1, 2}  # the fixture has both
 
 
 @pytest.mark.parametrize("raw", [f"  {TEST_CODE}\n", f"\t{TEST_CODE} "])

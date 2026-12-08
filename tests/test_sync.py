@@ -174,7 +174,9 @@ def test_stored_values(env):
     assert r[9100002]["pdga_tier"] == "C" and r[9100002]["date_end"] == "2027-06-13"
     assert r[9100011]["parent_id"] == 9100010 and r[9100011]["parent_name"] == "Talviliiga 2027"
     assert r[9100070]["course_name"] is None and r[9100070]["comment"] is None
-    assert json.loads(r[9100061]["warnings_json"]) == ["registration end has no time; end of day assumed"]
+    # A bound without a time is stored as the whole day, not as a guessed moment.
+    assert r[9100061]["reg_end"] == "2027-04-15T00:00:00+03:00/2027-04-15T23:59:59+03:00"
+    assert json.loads(r[9100060]["warnings_json"]) == ["registration time zone missing"]
 
 
 def test_series_and_rounds_are_hidden(env):

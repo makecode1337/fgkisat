@@ -23,8 +23,8 @@ def _seed(settings: Settings, with_sync: bool = True) -> None:
             course_name, lat, lng, location_source, comment, reg_start, reg_end, registered_players, pdga_tier,
             seen_run, warnings_json)
         VALUES (20, NULL, 'Open', NULL, '2026-12-05', '2026-12-06', '09:00', 64, 'Course A',
-            60.2, 24.9, 'course_id', 'note', '2026-11-20T18:00:00+02:00', '2026-12-01T21:00:00+02:00', 40, 'C',
-            1, '["registration time zone missing; Europe/Helsinki assumed"]')
+            60.2, 24.9, 'course_id', 'note', '2026-11-20T18:00:00+02:00',
+            '2026-12-01T00:00:00+02:00/2026-12-01T23:59:59+02:00', 40, 'C', 1, '["invalid registration end time"]')
         """
     )
     conn.execute(
@@ -54,7 +54,7 @@ def test_build_export_structure(tmp_path):
     # 23:30 UTC is already the next day in Helsinki, which is the day the sync queried from.
     assert data["window"] == {"from": "2026-11-15", "to": "2027-05-15"}
     assert data["metrix_base_url"] == s.metrix_base_url
-    assert data["schema_version"] == 2
+    assert data["schema_version"] == 3
     assert "type_names" not in data
 
     comps = data["competitions"]
@@ -62,7 +62,7 @@ def test_build_export_structure(tmp_path):
     assert comps[0]["hidden_reason"] == "series_parent"
 
     c = comps[1]
-    assert c["warnings"] == ["registration time zone missing; Europe/Helsinki assumed"]
+    assert c["warnings"] == ["invalid registration end time"]
     assert (c["lat"], c["lng"], c["registered_players"], c["pdga_tier"]) == (60.2, 24.9, 40, "C")
     assert c["location_source"] == "course_id"
     # Internal columns stay out of the public file.
@@ -71,6 +71,8 @@ def test_build_export_structure(tmp_path):
     # The organiser's comment can hold names and phone numbers: it stays off the public site.
     assert "comment" not in c
     assert c["reg_start"] == "2026-11-20T18:00:00+02:00"
+    # A bound known only to the day is passed on as it is; the browser reads it (static/core.js).
+    assert c["reg_end"] == "2026-12-01T00:00:00+02:00/2026-12-01T23:59:59+02:00"
 
 
 def test_export_rows_have_exactly_the_published_fields(tmp_path):

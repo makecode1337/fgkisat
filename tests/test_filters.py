@@ -143,6 +143,60 @@ def test_registration_status_partial_window():
     assert registration_status({"reg_start": "2026-11-01T10:00:00+02:00"}, NOW) == "open"
 
 
+def test_registration_status_at_the_exact_bounds():
+    at = "2026-11-11T14:00:00+02:00"  # == NOW
+    assert registration_status({"reg_start": at}, NOW) == "open"  # opens at that moment
+    assert registration_status({"reg_end": at}, NOW) == "open"  # closes right after it
+    assert registration_status({"reg_end": "2026-11-11T13:59:59+02:00"}, NOW) == "closed"
+    assert registration_status({"reg_start": "2026-11-11T14:00:01+02:00"}, NOW) == "not_yet_open"
+
+
+def day(d: str, offset: str = "+02:00") -> str:
+    """A bound Metrix gives without a time: the whole day."""
+    return f"{d}T00:00:00{offset}/{d}T23:59:59{offset}"
+
+
+def test_a_bound_known_only_to_the_day_decides_before_and_after_that_day():
+    # NOW is 11.11. at 14:00 in Helsinki.
+    assert registration_status({"reg_end": day("2026-11-12")}, NOW) == "open"
+    assert registration_status({"reg_end": day("2026-11-11")}, NOW) == "unknown"  # closes some time today
+    assert registration_status({"reg_end": day("2026-11-10")}, NOW) == "closed"
+    assert registration_status({"reg_start": day("2026-11-12")}, NOW) == "not_yet_open"
+    assert registration_status({"reg_start": day("2026-11-11")}, NOW) == "unknown"  # opens some time today
+    assert registration_status({"reg_start": day("2026-11-10")}, NOW) == "open"
+    w = {"reg_start": day("2026-11-01"), "reg_end": day("2026-11-11")}
+    assert registration_status(w, NOW) == "unknown"
+    assert registration_status(w, datetime(2026, 11, 11, 22, 0, tzinfo=UTC)) == "closed"  # 12.11. in Helsinki
+
+
+def test_a_bound_without_a_known_time_zone_is_undecided_at_every_offset():
+    end = "2026-11-11T20:00:00+14:00/2026-11-11T20:00:00-12:00"  # 11.11. 06:00 to 12.11. 08:00 UTC
+    assert registration_status({"reg_end": end}, datetime(2026, 11, 11, 5, 59, tzinfo=UTC)) == "open"
+    assert registration_status({"reg_end": end}, NOW) == "unknown"
+    assert registration_status({"reg_end": end}, datetime(2026, 11, 12, 8, 1, tzinfo=UTC)) == "closed"
+
+
+def test_an_unreadable_bound_never_reads_as_open():
+    assert registration_status({"reg_start": "../.."}, NOW) == "unknown"
+    assert registration_status({"reg_end": "../.."}, NOW) == "unknown"
+    assert registration_status({"reg_start": "2026-11-01T10:00:00+02:00", "reg_end": "../.."}, NOW) == "unknown"
+    # A bound that can be read still decides when it is enough on its own.
+    assert registration_status({"reg_start": "2026-11-20T10:00:00+02:00", "reg_end": "../.."}, NOW) == "not_yet_open"
+    assert registration_status({"reg_start": "../..", "reg_end": "2026-11-10T10:00:00+02:00"}, NOW) == "closed"
+
+
+def test_an_undecided_status_is_left_out_by_the_registration_filters_and_counted():
+    undecided = view(id=1, reg_end=day("2026-11-11"))
+    open_ = view(id=2, reg_end=day("2026-11-12"))
+    closed = view(id=3, reg_end=day("2026-11-10"))
+    assert undecided.registration_status == "unknown"
+    for choice, kept in (("open", [2]), ("not_open", [3])):
+        r = apply_filters([undecided, open_, closed], Criteria(registration=choice))
+        assert [v.id for v in r.items] == kept and r.excluded_unknown["registration"] == 1
+    assert len(apply_filters([undecided, open_, closed], Criteria()).items) == 3
+    assert undecided.reg_end == day("2026-11-11")  # the view passes the bound on as it is
+
+
 def test_coordinates_outside_finland_flagged():
     assert view(lat=40.26, lng=-82.73).coords_suspicious is True
     assert view().coords_suspicious is False

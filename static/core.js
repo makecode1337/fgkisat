@@ -82,17 +82,51 @@
   const FINLAND_BBOX = [59.3, 70.2, 19.0, 31.7]; // lat_min, lat_max, lng_min, lng_max
 
   /**
+   * Earliest and latest moment (ms) of a registration bound; null for an open end. A bound is
+   * exact ("2027-04-15T18:00:00+03:00") or the interval it certainly lies in
+   * ("earliest/latest", ".." for an open end), as app/metrix/api.py writes it.
+   */
+  function boundRange(bound) {
+    const i = bound.indexOf("/");
+    const first = i < 0 ? bound : bound.slice(0, i);
+    const last = i < 0 ? bound : bound.slice(i + 1);
+    return [first === ".." ? null : Date.parse(first), last === ".." ? null : Date.parse(last)];
+  }
+
+  /**
    * now: Date. Returns open | not_yet_open | closed | unknown, where unknown means that
-   * Metrix has no registration period for the competition.
+   * Metrix has no registration period for the competition, or that the status cannot be
+   * told right now because a bound is known only roughly (e.g. a day without a time).
    */
   function registrationStatus(row, now) {
     const start = row.reg_start;
     const end = row.reg_end;
     if (!start && !end) return "unknown";
-    // Metrix omits a bound when it is not restricted (e.g. only an end time).
-    if (start && now.getTime() < Date.parse(start)) return "not_yet_open";
-    if (end && now.getTime() > Date.parse(end)) return "closed";
-    return "open";
+    const t = now.getTime();
+    const [sFirst, sLast] = start ? boundRange(start) : [null, null];
+    const [eFirst, eLast] = end ? boundRange(end) : [null, null];
+    if (sFirst !== null && t < sFirst) return "not_yet_open";
+    if (eLast !== null && t > eLast) return "closed";
+    // Metrix omits a bound when it is not restricted (e.g. only an end time). A bound known
+    // only roughly says nothing while `now` is within its interval.
+    const opened = !start || (sLast !== null && t >= sLast);
+    const stillOpen = !end || (eFirst !== null && t <= eFirst);
+    return opened && stillOpen ? "open" : "unknown";
+  }
+
+  /**
+   * For a competition whose status is "unknown" although it has registration bounds: the
+   * bound that leaves it open right now, "start" or "end" (null when it has no bounds).
+   * The page shows that bound's day next to "Ei tiedossa". For display only: app/filters.py
+   * has no counterpart, and no status or filter depends on it.
+   */
+  function undecidedBound(row, now) {
+    if (!row.reg_start && !row.reg_end) return null;
+    if (row.reg_start) {
+      const last = boundRange(row.reg_start)[1];
+      if (last === null || now.getTime() < last) return "start";
+    }
+    return row.reg_end ? "end" : null;
   }
 
   function durationDays(row) {
@@ -285,7 +319,9 @@
     haversineKm: haversineKm,
     validPoint: validPoint,
     isoDay: isoDay,
+    boundRange: boundRange,
     registrationStatus: registrationStatus,
+    undecidedBound: undecidedBound,
     durationDays: durationDays,
     touchesWeekend: touchesWeekend,
     buildView: buildView,

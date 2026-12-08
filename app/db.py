@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS competitions (
     location_source    TEXT,            -- course_id | course_registry | nominatim | NULL
     location_note      TEXT,
     comment            TEXT,
-    reg_start          TEXT,            -- ISO datetime with offset
+    reg_start          TEXT,            -- ISO datetime with offset, or "earliest/latest" (app.metrix.api)
     reg_end            TEXT,
     registered_players INTEGER,
     pdga_tier          TEXT,

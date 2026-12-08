@@ -34,7 +34,9 @@ STATIC_DIR = PROJECT_ROOT / "static"
 DATA_FILE = Path("data") / "competitions.json"  # relative to the site folder
 # Tells the frontend to use the in-browser data layer (static/store.js) instead of the HTTP API.
 STATIC_CONFIG_JS = '// Written by app.export.\nwindow.APP_CONFIG = { mode: "static" };\n'
-SCHEMA_VERSION = 2
+# 3: a registration bound may be an interval "earliest/latest" (app.metrix.api). A page of
+# version 2 would read one as "open", so it refuses this file instead (static/store.js).
+SCHEMA_VERSION = 3
 
 # Columns copied as-is from the competitions table. Nothing else reaches the public file.
 # Metrix's comment field is left out on purpose: organisers write their names and phone

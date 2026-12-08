@@ -14,7 +14,9 @@
 })(typeof self !== "undefined" ? self : this, function (Core) {
   "use strict";
 
-  const SCHEMA_VERSION = 2;
+  // The data file version this page reads (app/export.py). 3: registration bounds may be
+  // intervals, which core.js reads; any other version is refused rather than misread.
+  const SCHEMA_VERSION = 3;
   const HOME_KEY = "dgm.home";
   // Earlier versions stored a player profile (rating, birth year, gender) under this key.
   // It is no longer used, so it is removed from the browser on the first request.

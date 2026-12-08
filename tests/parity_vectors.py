@@ -67,7 +67,7 @@ EDGE_ROWS = [
     dict(id=9000008, name="Week long event", date_start="2026-12-14", date_end="2026-12-20"),
     dict(id=9000009, name="Mon to Fri", date_start="2026-12-14", date_end="2026-12-18"),
     dict(id=9000010, name="Location source without coordinates", date_start="2026-12-01", date_end="2026-12-01",
-         location_source="nominatim", warnings_json='["registration end has no time; end of day assumed"]'),
+         location_source="nominatim", warnings_json='["invalid registration end time"]'),
     dict(id=9000011, name="Edge series → Event A", parent_id=9000013, parent_name="Edge series",
          date_start="2027-02-06", date_end="2027-02-06", start_time="10:00", course_name="Rata Ä → Talvi 9",
          lat=62.24, lng=25.75, location_source="course_id", reg_end="2027-02-05T20:00:00+02:00"),
@@ -81,6 +81,18 @@ EDGE_ROWS = [
          reg_start="2026-12-01T00:00:00+02:00"),
     dict(id=9000016, name="Impossible coordinates", date_start="2026-12-21", date_end="2026-12-21",
          lat=6123456.0, lng=25.0, location_source="course_id"),
+    # Registration bounds Metrix gives only roughly (app.metrix.api._registration_bound). Each is
+    # undecided at one of NOWS and decided at the others.
+    dict(id=9000017, name="Reg end known only to the day", date_start="2026-12-27", date_end="2026-12-27",
+         reg_end="2026-12-20T00:00:00+02:00/2026-12-20T23:59:59+02:00"),
+    dict(id=9000018, name="Reg start known only to the day", date_start="2027-01-16", date_end="2027-01-16",
+         reg_start="2026-12-01T00:00:00+02:00/2026-12-01T23:59:59+02:00", reg_end="2027-01-10T18:00:00+02:00"),
+    dict(id=9000019, name="Reg end unreadable", date_start="2027-01-16", date_end="2027-01-16",
+         reg_start="2026-12-10T10:00:00+02:00", reg_end="../.."),
+    dict(id=9000020, name="Reg end without a time zone", date_start="2027-03-06", date_end="2027-03-06",
+         reg_end="2027-03-01T23:00:00+14:00/2027-03-01T23:00:00-12:00"),
+    dict(id=9000021, name="Reg start unreadable", date_start="2027-01-16", date_end="2027-01-16",
+         reg_start="../..", reg_end="2027-01-10T18:00:00+02:00"),
 ]
 
 def _in_finland(lat: float, lng: float) -> bool:

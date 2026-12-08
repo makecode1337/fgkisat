@@ -70,6 +70,22 @@ vectors.cases.forEach((cs, i) => {
   });
 });
 
+test("registration bounds: exact, known only roughly, unreadable", () => {
+  const ms = (iso) => Date.parse(iso);
+  assert.deepEqual(Core.boundRange("2027-04-15T18:00:00+03:00"), [ms("2027-04-15T15:00:00Z"), ms("2027-04-15T15:00:00Z")]);
+  const day = "2027-04-15T00:00:00+03:00/2027-04-15T23:59:59+03:00";
+  assert.deepEqual(Core.boundRange(day), [ms("2027-04-14T21:00:00Z"), ms("2027-04-15T20:59:59Z")]);
+  assert.deepEqual(Core.boundRange("../.."), [null, null]);
+
+  const noon = new Date("2027-04-15T09:00:00Z"); // 12:00 in Helsinki, within `day`
+  assert.equal(Core.registrationStatus({ reg_end: day }, noon), "unknown");
+  assert.equal(Core.undecidedBound({ reg_start: day, reg_end: null }, noon), "start");
+  assert.equal(Core.undecidedBound({ reg_start: "2027-04-01T10:00:00+03:00", reg_end: day }, noon), "end");
+  assert.equal(Core.undecidedBound({ reg_start: "../..", reg_end: "2027-05-01T10:00:00+03:00" }, noon), "start");
+  assert.equal(Core.undecidedBound({ reg_start: "2027-04-01T10:00:00+03:00", reg_end: "../.." }, noon), "end");
+  assert.equal(Core.undecidedBound({ reg_start: null, reg_end: null }, noon), null);
+});
+
 test("coordinates outside the valid range give an unknown distance", () => {
   const row = Object.assign({}, doc.competitions[0], { lat: 123, lng: 500 });
   const v = Core.buildView(row, new Date("2026-11-15T12:00:00Z"), { lat: 60.17, lng: 24.94 }, doc);

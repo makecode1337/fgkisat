@@ -231,7 +231,7 @@ kerrotaan listan yläpuolella.
 ### Kartan merkit ja radan infoikkuna
 
 - **Kori = rata.** Korin ketjuissa oleva luku on radan kilpailujen määrä, ja korin väri on radan parhaan
-  ilmoittautumistilan väri (auki > ei vielä auki > sulkeutunut > ei ilmoittautumisaikaa).
+  ilmoittautumistilan väri (auki > ei vielä auki > sulkeutunut > ei ilmoittautumisaikaa tai ei tiedossa).
 - **Ryhmittely.** Kun kartta on zoomattu kauas, ruudulla alle 48 pikselin päässä toisistaan olevat radat
   yhdistetään yhdeksi merkiksi (kaksi koria päällekkäin), jonka luku on kilpailujen yhteismäärä. Hiiren vieminen
   merkin päälle listaa radat, ja klikkaus lähentää ryhmään. Zoomitasosta 13 alkaen jokaisella radalla on oma
@@ -328,8 +328,10 @@ https://github.com/makecode1337/fgkisat/issues
   täynnä-tietoa eikä SFL-merkintöjä; ne näkyvät Metrixissä.
 - **Ilmoittautumisaika.** Jos kilpailulle ei ole Metrixissä ilmoittautumisaikaa, tila on "Ei
   ilmoittautumisaikaa": rajapinnasta ei näe, onko ilmoittautuminen auki ilman aikarajoja vai ei käytössä
-  lainkaan. Ne jäävät pois, jos ilmoittautumissuodatin on päällä (määrä kerrotaan listassa). Ilmoittautuneiden
-  määrä näytetään, jos se on yli nolla tai kilpailulla on ilmoittautumisaika.
+  lainkaan. Jos Metrix antaa alkamis- tai päättymispäivän ilman kellonaikaa (tai ilman aikavyöhykettä),
+  aikaa ei arvata: raja näytetään pelkkänä päivänä, ja sinä päivänä tila on "Ei tiedossa". Ennen sitä ja
+  sen jälkeen tila tiedetään. Kumpikin jää pois, jos ilmoittautumissuodatin on päällä (määrä kerrotaan
+  listassa). Ilmoittautuneiden määrä näytetään, jos se on yli nolla tai kilpailulla on ilmoittautumisaika.
 - **Sarjat.** Jos pääkilpailu ja sen alla olevat kilpailut jakautuvat yli 7 päivän ajalle, kyse on sarjasta:
   pääkilpailu piilotetaan ja osakilpailut näytetään. Muuten kyse on yhden tapahtuman kierroksista tai lohkoista:
   kierrokset piilotetaan ja tapahtuma näytetään. Koska tyyppiä ei saada, viikkokisasarja, jonka koko kesto on

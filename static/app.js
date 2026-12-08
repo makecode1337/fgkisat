@@ -24,7 +24,8 @@ async function api(path, opts = {}) {
 }
 
 const MAX_KM_NO_LIMIT = 800;
-// "unknown": Metrix has no registration period for the competition.
+// "unknown" covers two cases: Metrix has no registration period for the competition (this
+// label), or a bound is known only roughly and the status cannot be told now (regLabel).
 const REG_LABEL = {
   open: "Auki",
   not_yet_open: "Ei vielä auki",
@@ -239,11 +240,35 @@ function dateText(c) {
   return `${fmtDate(c.date_start)}${c.start_time && c.start_time !== "00:00" ? " klo " + c.start_time : ""}`;
 }
 
+// "Ei ilmoittautumisaikaa" only when Metrix has no registration period at all. When it has
+// one but a bound is known only roughly (a day without a time), the status is not known.
+function regLabel(c) {
+  if (c.registration_status === "unknown" && (c.reg_start || c.reg_end)) return "Ei tiedossa";
+  return REG_LABEL[c.registration_status] ?? "Ei tiedossa";
+}
+
+// A registration bound for display: date and time when exact, only the day when Metrix gave
+// no time or time zone (an "earliest/latest" interval), nothing when its date is unreadable.
+function fmtBound(bound) {
+  const i = bound.indexOf("/");
+  if (i < 0) return fmtDateTime(bound);
+  const first = bound.slice(0, i);
+  return first === ".." ? "" : fmtDate(first.slice(0, 10));
+}
+
+// "avautuu …" or "sulkeutuu …" for the bound that matters to the shown status, or "".
+function regWhen(c) {
+  const st = c.registration_status;
+  const which =
+    st === "not_yet_open" ? "start" : st === "open" ? "end" : st === "unknown" ? Core.undecidedBound(c, new Date()) : null;
+  const bound = which === "start" ? c.reg_start : which === "end" ? c.reg_end : null;
+  const when = bound ? fmtBound(bound) : "";
+  return when ? `${which === "start" ? "avautuu" : "sulkeutuu"} ${when}` : "";
+}
+
 function regText(c) {
-  let t = REG_LABEL[c.registration_status] ?? "Ei tiedossa";
-  if (c.registration_status === "not_yet_open" && c.reg_start) t += ` (avautuu ${fmtDateTime(c.reg_start)})`;
-  if (c.registration_status === "open" && c.reg_end) t += ` (sulkeutuu ${fmtDateTime(c.reg_end)})`;
-  return t;
+  const when = regWhen(c);
+  return regLabel(c) + (when ? ` (${when})` : "");
 }
 
 // Players registered in Metrix. A zero says nothing when the competition has no
@@ -495,7 +520,7 @@ function render(data) {
 
   const u = data.excluded_unknown;
   const notes = [];
-  if (u.registration) notes.push(`${u.registration} kilpailua, joille Metrixissä ei ole ilmoittautumisaikaa`);
+  if (u.registration) notes.push(`${u.registration} kilpailua, joiden ilmoittautumisaika ei ole tiedossa`);
   if (u.duration) notes.push(`${u.duration} kilpailua, joiden kesto ei ole tiedossa`);
   if (u.distance) notes.push(`${u.distance} kilpailua ilman koordinaatteja`);
   let note = notes.length ? "Piilotettu, koska tieto puuttuu: " + notes.join(", ") + ". " : "";
@@ -529,7 +554,7 @@ function compItemHtml(c) {
         </div>
         <div class="li-meta">${esc([dateText(c), c.course_name].filter(Boolean).join(" · "))}</div>
         <div class="li-badges">
-          <span class="badge ${REG_CLASS[c.registration_status]}">${esc(REG_LABEL[c.registration_status])}</span>
+          <span class="badge ${REG_CLASS[c.registration_status]}">${esc(regLabel(c))}</span>
           ${c.pdga_tier ? `<span class="badge">PDGA ${esc(c.pdga_tier)}</span>` : ""}
           ${c.duration_days > 1 ? `<span class="badge">${c.duration_days} pv</span>` : ""}
           ${c.coords_suspicious ? '<span class="badge warn-badge">⚠ sijainti?</span>' : ""}
@@ -603,7 +628,7 @@ function renderSeries(series, searching = false) {
         </div>
         <div class="li-meta">${s.count} osakilpailua · ${esc(range)}${venues ? " · " + esc(venues) : ""}</div>
         <div class="li-meta">Seuraava: ${esc(fmtDate(s.next.date_start))}
-          <span class="badge ${REG_CLASS[s.next.registration_status]}">${esc(REG_LABEL[s.next.registration_status])}</span>
+          <span class="badge ${REG_CLASS[s.next.registration_status]}">${esc(regLabel(byId.get(s.next.id) ?? s.next))}</span>
           ${s.unlocated ? `<span class="badge loc-badge">${s.unlocated} × 📍?</span>` : ""}
         </div>
         <div class="series-actions">
@@ -772,10 +797,7 @@ function panelFactsHtml(c) {
       ? fact("Ajankohta", `${esc(fmtDayShort(c.date_start))} – ${esc(fmtDayLong(c.date_end))}`, c.duration_days ? `${c.duration_days} päivää` : "")
       : fact("Ajankohta", esc(fmtDayLong(c.date_start)), hasTime(c) ? `klo ${esc(c.start_time)}` : ""),
   );
-  let regSub = "";
-  if (c.registration_status === "not_yet_open" && c.reg_start) regSub = `avautuu ${esc(fmtDateTime(c.reg_start))}`;
-  if (c.registration_status === "open" && c.reg_end) regSub = `sulkeutuu ${esc(fmtDateTime(c.reg_end))}`;
-  out.push(fact("Ilmoittautuminen", esc(REG_LABEL[c.registration_status] ?? "Ei tiedossa"), regSub, REG_CLASS[c.registration_status] ?? ""));
+  out.push(fact("Ilmoittautuminen", esc(regLabel(c)), esc(regWhen(c)), REG_CLASS[c.registration_status] ?? ""));
   const players = playersText(c);
   if (players) out.push(fact("Ilmoittautuneet", esc(players), "paikkamäärä näkyy Metrixissä"));
   if (c.distance_km == null) out.push(fact("Etäisyys", "Ei tiedossa", "aseta oma sijainti"));
@@ -792,7 +814,7 @@ function panelDetailHtml(c) {
     ${series ? `<p class="vp-series">${esc(series)}</p>` : ""}
     <h3>${esc(title)}</h3>
     <div class="vp-badges">
-      <span class="badge ${REG_CLASS[c.registration_status]}">${esc(REG_LABEL[c.registration_status])}</span>
+      <span class="badge ${REG_CLASS[c.registration_status]}">${esc(regLabel(c))}</span>
       ${c.pdga_tier ? `<span class="badge">PDGA ${esc(c.pdga_tier)}</span>` : ""}
     </div>
     <dl class="vp-facts">${panelFactsHtml(c)}</dl>
@@ -813,7 +835,7 @@ function panelRowHtml(c, active) {
       <span class="vp-row-date">${esc(when)}</span>
       <span class="vp-row-name">${esc(title)}</span>
       ${series ? `<span class="vp-row-series">${esc(series)}</span>` : ""}
-      <span class="vp-row-status">${esc(REG_LABEL[c.registration_status])}</span>
+      <span class="vp-row-status">${esc(regLabel(c))}</span>
     </li>`;
 }
 
@@ -1089,7 +1111,7 @@ function legendHtml() {
     <div><span class="pin st-open"></span>Ilmoittautuminen auki</div>
     <div><span class="pin st-soon"></span>Ei vielä auki</div>
     <div><span class="pin st-closed"></span>Sulkeutunut</div>
-    <div><span class="pin st-none"></span>Ei ilmoittautumisaikaa</div>
+    <div><span class="pin st-none"></span>Ei ilmoittautumisaikaa / ei tiedossa</div>
     <div><span class="pin pin-approx st-none"></span>Likimääräinen sijainti (katkoviiva)</div>
     <div class="muted">Numero = kilpailuja radalla tai alueella</div>`;
   const one = (spec) => `<span class="lg-icon">${basketSvg({ status: "unknown", count: null, ...spec }).svg}</span>`;
@@ -1098,7 +1120,7 @@ function legendHtml() {
     <div class="lg">${one({ status: "open" })}Ilmoittautuminen auki</div>
     <div class="lg">${one({ status: "not_yet_open" })}Ei vielä auki</div>
     <div class="lg">${one({ status: "closed" })}Sulkeutunut</div>
-    <div class="lg">${one({})}Ei ilmoittautumisaikaa</div>
+    <div class="lg">${one({})}Ei ilmoittautumisaikaa / ei tiedossa</div>
     <div class="lg">${one({ approx: true })}Likimääräinen sijainti</div>
     <div class="lg">${one({ status: "open", count: 3 })}Luku = radan kilpailut</div>
     <div class="lg">${one({ status: "open", count: 12, cluster: true })}Useita ratoja – lähennä</div>`;

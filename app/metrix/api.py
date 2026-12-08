@@ -21,7 +21,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -35,8 +35,13 @@ log = logging.getLogger(__name__)
 # is present and its rounds are recognised as rounds.
 LOOKBACK_DAYS = 7
 MAX_RANGE_DAYS = 365  # longest period one request may cover
-DEFAULT_TIMEZONE = "Europe/Helsinki"  # Metrix's own zone for Finnish competitions
 PUBLIC = "public"
+
+# Offsets in use run from UTC-12 to UTC+14: a clock time whose zone is not known lies
+# between that time at these two offsets.
+EARLIEST_OFFSET = timezone(timedelta(hours=14))
+LATEST_OFFSET = timezone(timedelta(hours=-12))
+UNKNOWN_BOUND = "../.."  # a registration bound Metrix gives but whose date cannot be read
 
 # A missing key means the response format changed: the fetch fails and the previous data stays.
 REQUIRED_KEYS = frozenset({
@@ -63,8 +68,10 @@ class ApiCompetition:
     course_id: int | None
     registered_players: int | None
     pdga_tier: str | None
-    reg_start: datetime | None  # tz-aware
-    reg_end: datetime | None  # tz-aware
+    # ISO 8601 text: exact, or "earliest/latest" when Metrix gives it only roughly
+    # (see _registration_bound). None: Metrix gives no such bound.
+    reg_start: str | None
+    reg_end: str | None
     warnings: tuple[str, ...] = ()
 
 
@@ -110,30 +117,39 @@ def _time(v) -> time | None:
         return None
 
 
-def _registration_bound(day, clock, default: time, zone_name: str, label: str, warnings: list[str]):
-    """One end of the registration window as a tz-aware datetime, or None when unknown."""
+def _zone(name: str, warnings: list[str]) -> ZoneInfo | None:
+    if not name:
+        warnings.append("registration time zone missing")
+        return None
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        warnings.append(f"unknown registration time zone {name!r}")
+        return None
+
+
+def _registration_bound(day, clock, zone_name: str, label: str, warnings: list[str]) -> str | None:
+    """One end of the registration window as ISO 8601 text, or None when Metrix gives none.
+
+    Nothing is assumed. With a date, a time and a known zone the bound is exact,
+    "2027-04-15T18:00:00+03:00". Otherwise it is the interval it certainly lies in,
+    "earliest/latest": without a (readable) time the whole day, without a (known) zone the
+    same clock time at every offset in use, and without a readable date nothing ("../..").
+    The registration status stays unknown while the interval leaves it open.
+    """
+    if not day:
+        return None
     d = _date(day)
     if d is None:
-        if day:
-            warnings.append(f"invalid registration {label} date")
-        return None
+        warnings.append(f"invalid registration {label} date")
+        return UNKNOWN_BOUND
     t = _time(clock)
-    if t is None:
-        if clock:
-            warnings.append(f"invalid registration {label} time")
-            return None
-        t = default
-        if label == "end":
-            warnings.append("registration end has no time; end of day assumed")
-    if not zone_name:
-        warnings.append(f"registration time zone missing; {DEFAULT_TIMEZONE} assumed")
-        zone_name = DEFAULT_TIMEZONE
-    try:
-        zone = ZoneInfo(zone_name)
-    except (ZoneInfoNotFoundError, ValueError):
-        warnings.append(f"unknown registration time zone {zone_name!r}")
-        return None
-    return datetime.combine(d, t, tzinfo=zone)
+    if t is None and clock:
+        warnings.append(f"invalid registration {label} time")
+    zone = _zone(zone_name, warnings)
+    first = datetime.combine(d, t or time(0, 0), tzinfo=zone or EARLIEST_OFFSET)
+    last = datetime.combine(d, t or time(23, 59, 59), tzinfo=zone or LATEST_OFFSET)
+    return first.isoformat() if first == last else f"{first.isoformat()}/{last.isoformat()}"
 
 
 def _competition(row: dict) -> ApiCompetition | None:
@@ -165,11 +181,9 @@ def _competition(row: dict) -> ApiCompetition | None:
         registered_players=_int(row["PlayersCount"]),
         pdga_tier=clean_text(row["PdgaType"]) or None,
         reg_start=_registration_bound(
-            row["RegistrationStartDate"], row["RegistrationStartTime"], time(0, 0), zone_name, "start", warnings
+            row["RegistrationStartDate"], row["RegistrationStartTime"], zone_name, "start", warnings
         ),
-        reg_end=_registration_bound(
-            row["RegistrationEndDate"], row["RegistrationEndTime"], time(23, 59, 59), zone_name, "end", warnings
-        ),
+        reg_end=_registration_bound(row["RegistrationEndDate"], row["RegistrationEndTime"], zone_name, "end", warnings),
         warnings=tuple(dict.fromkeys(warnings)),  # both ends may report the same problem
     )
 
