@@ -339,25 +339,34 @@ def run_sync(
     """
     if not STATE.lock.acquire(blocking=False):
         return {"status": "already_running"}
-    now = now or datetime.now(UTC)
-    interval = settings.sync_interval_hours * 3600 if min_interval_s is None else min_interval_s
+    own_client = None
+    # Every way out from here releases the lock, a failing database or client included;
+    # otherwise every later run would answer "already_running" until a restart.
     try:
+        now = now or datetime.now(UTC)
+        interval = settings.sync_interval_hours * 3600 if min_interval_s is None else min_interval_s
         with session(settings.db_path) as conn:
             wait = seconds_until_request_allowed(conn, now, interval)
-    except BaseException:
+        if wait > 0:
+            log.info("No request to Metrix: the previous one was less than %.1f h ago; next allowed in %d min",
+                     interval / 3600, math.ceil(wait / 60))
+            return {"status": "too_soon", "retry_after_s": wait}
+        STATE.running, STATE.started_at, STATE.last_error = True, now, None
+        STATE.phase, STATE.done, STATE.total = "fetch", 0, 0
+        if client is None:
+            client = own_client = CachingClient(
+                settings.cache_dir, settings.http_user_agent, settings.min_request_interval_s
+            )
+        return _recorded_run(settings, now, client)
+    finally:
+        if own_client is not None:
+            own_client.close()
+        STATE.running, STATE.phase = False, ""
         STATE.lock.release()
-        raise
-    if wait > 0:
-        STATE.lock.release()
-        log.info("No request to Metrix: the previous one was less than %.1f h ago; next allowed in %d min",
-                 interval / 3600, math.ceil(wait / 60))
-        return {"status": "too_soon", "retry_after_s": wait}
-    run_ts = now.isoformat()
-    STATE.running, STATE.started_at, STATE.last_error = True, now, None
-    STATE.phase, STATE.done, STATE.total = "fetch", 0, 0
-    own_client = client is None
-    if own_client:
-        client = CachingClient(settings.cache_dir, settings.http_user_agent, settings.min_request_interval_s)
+
+
+def _recorded_run(settings: Settings, now: datetime, client: CachingClient) -> dict:
+    """One sync, recorded in sync_runs. Errors from Metrix are returned, not raised."""
     requests_before = client.requests_made
     secret = settings.metrix_integration_code.get_secret_value() if settings.metrix_integration_code else None
     db = settings.db_path
@@ -378,7 +387,9 @@ def run_sync(
         return message
 
     with session(db) as conn:
-        run_id = conn.execute("INSERT INTO sync_runs(started_at, status) VALUES (?, 'running')", (run_ts,)).lastrowid
+        run_id = conn.execute(
+            "INSERT INTO sync_runs(started_at, status) VALUES (?, 'running')", (now.isoformat(),)
+        ).lastrowid
     try:
         summary = _sync(client, settings, now, run_id)
         finish("ok", competitions=summary["competitions"], without_coordinates=summary["without_coordinates"])
@@ -394,8 +405,3 @@ def run_sync(
     except Exception as e:
         failed(f"{type(e).__name__}: {e}")
         raise
-    finally:
-        if own_client:
-            client.close()
-        STATE.running, STATE.phase = False, ""
-        STATE.lock.release()

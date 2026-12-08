@@ -18,6 +18,7 @@ import pytest
 from app.db import SCHEMA_VERSION, connect, init_db, session
 from app.export import assemble_site, build_export, write_json_atomic
 from app.geo import geocode
+from app.metrix import sync
 from app.metrix.client import CachingClient
 from app.metrix.sync import STATE, add_months, compute_hidden, drop_finished, run_sync
 from tests.conftest import FIXTURES, TEST_CODE, make_settings
@@ -521,6 +522,35 @@ def test_an_interrupted_run_counts(env):
         conn.execute("INSERT INTO sync_runs (started_at, status) VALUES (?, 'running')", (NOW.isoformat(),))
     assert run(env, now=NOW + timedelta(hours=1), min_interval_s=None)["status"] == "too_soon"
     assert env.metrix.requests == []
+
+
+# ------------------------------------------------------------------ the lock
+
+
+def test_a_database_error_at_the_start_releases_the_lock(env):
+    """If the run cannot even be recorded ("database is locked"), the next one must still start."""
+    with session(env.settings.db_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER refuse_runs BEFORE INSERT ON sync_runs BEGIN SELECT RAISE(ABORT, 'database is locked'); END"
+        )
+    with pytest.raises(sqlite3.Error, match="database is locked"):
+        run(env)
+    assert not STATE.running and not STATE.lock.locked()
+    assert env.metrix.requests == []
+    with session(env.settings.db_path) as conn:
+        conn.execute("DROP TRIGGER refuse_runs")
+    assert run(env)["status"] == "ok"
+
+
+def test_a_failing_client_setup_releases_the_lock(env, monkeypatch):
+    def no_client(*args, **kwargs):
+        raise OSError("too many open files")
+
+    monkeypatch.setattr(sync, "CachingClient", no_client)
+    with pytest.raises(OSError):
+        run_sync(env.settings, now=NOW, min_interval_s=0.0)  # no client passed: run_sync makes its own
+    assert not STATE.running and not STATE.lock.locked()
+    assert runs(env) == []
 
 
 def test_comments_are_not_stored_when_turned_off(env):
