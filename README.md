@@ -281,8 +281,8 @@ alkuperäisen ulkoasun välillä.
 uv run pytest
 ```
 
-Testejä on 191 (lisäksi Noden 36 testiä, jotka ajetaan yhden pytest-testin kautta). Ne eivät koskaan ota
-yhteyttä verkkoon eivätkä lue oikeaa `.env`-tiedostoa. Tärkeimmät suojaavat:
+Noden testit ajetaan yhden pytest-testin kautta. Testit eivät koskaan ota yhteyttä verkkoon eivätkä lue
+oikeaa `.env`-tiedostoa. Tärkeimmät suojaavat:
 
 - **Salaisuus ja ei-julkiset kilpailut:** haku keksityllä rajapintavastauksella päästä päähän. Testikoodia,
   ei-julkisten kilpailujen tunnisteita ja nimeä ei saa löytyä kannasta, välimuistista, viennistä, sivukansiosta
