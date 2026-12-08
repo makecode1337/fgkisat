@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from app.geo.distance import DistanceProvider, HaversineProvider, Point, haversine_km
+from app.geo.distance import DistanceProvider, HaversineProvider, Point, haversine_km, valid_coordinates
 
 # Rough bounding box of Finland incl. Åland; used only to flag suspicious coordinates.
 FINLAND_BBOX = (59.3, 70.2, 19.0, 31.7)  # lat_min, lat_max, lng_min, lng_max
@@ -76,6 +76,15 @@ def duration_days(row: dict) -> int | None:
     return (d2 - d1).days + 1
 
 
+def _point(row: dict) -> Point | None:
+    """The row's coordinates, or None when they are unknown or off the globe (a typing error
+    in the source can store e.g. 6123456): then the distance is unknown, as in core.js."""
+    lat, lng = row.get("lat"), row.get("lng")
+    if lat is None or lng is None or not valid_coordinates(lat, lng):
+        return None
+    return Point(lat, lng)
+
+
 def build_view(
     row: dict,
     now: datetime,
@@ -85,8 +94,8 @@ def build_view(
 ) -> CompetitionView:
     provider = provider or HaversineProvider()
     dist = straight = drive_min = kind = None
-    if home and row.get("lat") is not None and row.get("lng") is not None:
-        dest = Point(row["lat"], row["lng"])
+    dest = _point(row) if home else None
+    if dest is not None:
         straight = haversine_km(home, dest)
         dist, kind = provider.distance_km(home, dest), provider.kind
         duration = getattr(provider, "duration_min", None)

@@ -149,6 +149,27 @@ def test_coordinates_outside_finland_flagged():
     assert view(lat=60.1, lng=19.9).coords_suspicious is False  # Åland
 
 
+def test_impossible_coordinates_give_an_unknown_distance():
+    """Such a row must not take the whole list down; core.js shows the same row the same way."""
+    for lat, lng in [(6123456.0, 25.0), (61.5, 2345678.0), (-90.5, 25.0), (61.5, -180.5)]:
+        v = view(lat=lat, lng=lng)
+        assert (v.distance_km, v.distance_kind, v.straight_km, v.drive_minutes) == (None, None, None, None)
+        assert v.coords_suspicious is True and (v.lat, v.lng) == (lat, lng)
+
+
+def test_impossible_coordinates_are_not_sent_to_the_distance_provider():
+    class Provider:
+        kind = "driving"
+        calls = 0
+
+        def distance_km(self, origin, dest):
+            Provider.calls += 1
+            return 10.0
+
+    v = build_view(row(lat=6123456.0, lng=25.0), NOW, HOME, provider=Provider())
+    assert v.distance_km is None and Provider.calls == 0
+
+
 def test_series_filter_and_summary():
     from app.filters import summarize_series
 

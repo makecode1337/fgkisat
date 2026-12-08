@@ -79,6 +79,8 @@ EDGE_ROWS = [
          hidden_reason="round_of_parent"),
     dict(id=9000015, name="", date_start="2026-12-13", date_end="2026-12-13",
          reg_start="2026-12-01T00:00:00+02:00"),
+    dict(id=9000016, name="Impossible coordinates", date_start="2026-12-21", date_end="2026-12-21",
+         lat=6123456.0, lng=25.0, location_source="course_id"),
 ]
 
 def _in_finland(lat: float, lng: float) -> bool:

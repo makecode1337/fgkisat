@@ -63,6 +63,24 @@ def test_competitions(server):
     assert data["excluded_unknown"] == {"registration": 0, "duration": 0, "distance": 0}
 
 
+def test_impossible_coordinates_do_not_break_the_list(server):
+    """One course with a typing error in its coordinates must not take every competition down."""
+    client, s, *_ = server
+    settings_store.set_home(s.settings_file, 60.17, 24.94, "Koti")
+    conn = connect(s.db_path)
+    conn.execute(
+        "INSERT INTO competitions (id, name, date_start, date_end, lat, lng, location_source) "
+        "VALUES (2, 'Kisa 2', '2099-06-02', '2099-06-02', 6123456.0, 25.0, 'course_id')"
+    )
+    conn.commit()
+    conn.close()
+    r = client.get("/api/competitions")
+    assert r.status_code == 200
+    items = {i["id"]: i for i in r.json()["items"]}
+    assert items[1]["distance_km"] is not None
+    assert items[2]["distance_km"] is None and items[2]["coords_suspicious"] is True
+
+
 def test_unknown_filters_of_earlier_versions_are_ignored(server):
     client, *_ = server
     assert client.get("/api/competitions?sfl=yes&divisions=MPO&hide_full=true&eligibility=yes").json()["count"] == 1

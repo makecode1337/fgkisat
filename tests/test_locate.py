@@ -130,6 +130,26 @@ def test_registry_rows_with_bad_values_are_ignored():
 
 
 @pytest.mark.parametrize(
+    ("x", "y"),
+    [("6123456", "25.0"), ("61.5", "2345678"), ("-91", "25.0"), ("61.5", "180.5"), ("inf", "25.0")],
+)
+def test_registry_coordinates_off_the_globe_are_not_a_location(x, y):
+    """A typing error such as a projected or shifted value is not a place: the course has no
+    coordinates, and the name or Nominatim may still find it."""
+    reg = CourseRegistry([{"ID": "9", "Fullname": "Kenttä D", "City": "Tampere", "X": x, "Y": y}])
+    assert reg.by_id(9).lat is None and reg.by_id(9).lng is None
+    assert resolve("Kenttä D", reg, None, course_id=9) is None
+    g = fake_geocode({"Kenttä D, Tampere": [hit(61.5, 23.76, "leisure", "Kenttä D")]})
+    assert resolve("Kenttä D", reg, g, course_id=9).source == "nominatim"
+
+
+def test_registry_coordinates_outside_finland_are_kept():
+    """Possible coordinates abroad are Metrix's data: they are kept and the site warns about them."""
+    reg = CourseRegistry([{"ID": "10", "Fullname": "Kenttä E", "X": "40.4168", "Y": "-3.7038"}])
+    assert (reg.by_id(10).lat, reg.by_id(10).lng) == (40.4168, -3.7038)
+
+
+@pytest.mark.parametrize(
     "result",
     [
         {"lat": "not a number", "lon": "25.0", "category": "leisure"},

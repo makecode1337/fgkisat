@@ -25,6 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.filters import FINLAND_BBOX
+from app.geo.distance import valid_coordinates
 
 # Nominatim result categories that plausibly describe a disc golf venue.
 VENUE_CATEGORIES = {"leisure", "amenity", "building", "sport", "tourism", "club"}
@@ -66,7 +67,9 @@ class CourseRegistry:
                 lat, lng = float(c.get("X") or 0), float(c.get("Y") or 0)
             except (TypeError, ValueError):
                 lat = lng = 0.0
-            valid = math.isfinite(lat) and math.isfinite(lng) and lat != 0.0 and lng != 0.0
+            # 0 means "not set". A value off the globe (e.g. 6123456) is a typing error, not a
+            # place; possible coordinates abroad are kept, and the site warns about them.
+            valid = valid_coordinates(lat, lng) and lat != 0.0 and lng != 0.0
             entry = RegistryEntry(
                 fullname=html.unescape(c.get("Fullname") or c.get("Name") or ""),
                 city=(c.get("City") or "").strip() or None,
