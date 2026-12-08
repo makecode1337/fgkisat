@@ -1,5 +1,5 @@
 [project]
-name = "discgolf-metrix-dashboard"
+name = "fgkisat"
 version = "0.1.0"
 description = "Map of Finnish disc golf competitions from the Disc Golf Metrix API"
 requires-python = ">=3.12"
