@@ -172,7 +172,7 @@ toisen sivuston sivu lähettää selaimesi kautta (Origin-otsake).
 
 | Muuttuja | Pakollinen | Kuvaus |
 |---|---|---|
-| `METRIX_INTEGRATION_CODE` | kyllä | Henkilökohtainen koodi Metrixin tilin asetuksista. Ks. [Integration code](#integration-code). |
+| `METRIX_INTEGRATION_CODE` | kyllä | Henkilökohtainen koodi Metrixin tilin asetuksista. Ks. [Integration code](#integration-code). Ilman sitä automaattinen päivitys ei käynnisty (lokissa varoitus). |
 | `HTTP_USER_AGENT` | suositeltava | User-Agent Metrixille ja Nominatimille. Nominatim edellyttää sovellusta yksilöivää arvoa. |
 | `SYNC_INTERVAL_HOURS` | ei | Automaattisen päivityksen väli tunteina (oletus ja vähimmäisarvo 3). |
 | `WINDOW_MONTHS` | ei | Kuinka monta kuukautta eteenpäin kisat haetaan (oletus 6, enintään 11). |

@@ -60,10 +60,14 @@ async def lifespan(app: FastAPI):
     s = get_settings()
     init_db(s.db_path)
     stop = threading.Event()
-    if s.auto_sync:
-        threading.Thread(target=_scheduler, args=(stop,), daemon=True, name="sync-scheduler").start()
-    else:
+    if not s.auto_sync:
         log.info("Automatic sync is off (AUTO_SYNC=false); the refresh button still fetches")
+    elif s.metrix_integration_code is None:
+        # Every run would fail before sending anything, and such a run does not delay the
+        # next: the scheduler would log an error and add a run at every check.
+        log.warning("METRIX_INTEGRATION_CODE is not set, so automatic sync is off; set it in .env and restart")
+    else:
+        threading.Thread(target=_scheduler, args=(stop,), daemon=True, name="sync-scheduler").start()
     yield
     stop.set()
 

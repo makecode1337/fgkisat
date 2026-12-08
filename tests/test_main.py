@@ -2,6 +2,7 @@
 
 Skipped where FastAPI is not installed (the publish job)."""
 
+import logging
 import threading
 from datetime import UTC, datetime, timedelta
 
@@ -72,3 +73,18 @@ def test_auto_sync_setting_controls_the_scheduler(tmp_path, monkeypatch, auto_sy
     with TestClient(main.app):
         pass
     assert ran.wait(2 if auto_sync else 0.2) is auto_sync
+
+
+def test_without_the_integration_code_the_scheduler_does_not_start(tmp_path, monkeypatch, caplog):
+    """Every scheduled run would fail before sending anything, and such a run does not delay
+    the next: the server would log an error and add a run every 5 minutes, for good."""
+    s = make_settings(tmp_path, metrix_integration_code="  ")  # blank in .env
+    assert s.auto_sync and s.metrix_integration_code is None
+    ran = threading.Event()
+    monkeypatch.setattr(main, "get_settings", lambda: s)
+    monkeypatch.setattr(main, "_scheduler", lambda stop: ran.set())
+    with caplog.at_level(logging.WARNING, logger="app"):
+        with TestClient(main.app):
+            pass
+    assert not ran.wait(0.2)
+    assert any("METRIX_INTEGRATION_CODE" in m for m in caplog.messages)
