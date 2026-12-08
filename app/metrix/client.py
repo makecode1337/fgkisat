@@ -134,11 +134,12 @@ class CachingClient:
             encoding="utf-8",
         )
 
-    def get(self, url: str, max_age_s: float | None = None) -> CachedResponse:
+    def get(self, url: str, max_age_s: float | None = None, *, stale_on_error: bool = True) -> CachedResponse:
         """Return a cached response if younger than max_age_s, else fetch.
 
-        max_age_s=None means "always fetch". On network failure a stale cached copy
-        is returned if one exists.
+        max_age_s=None means "always fetch". When the request fails (a network error or a
+        status other than 200), a stale cached copy is returned if one exists, unless
+        stale_on_error is False: then FetchError is raised and the copy stays on disk.
         """
         cached = self.read_cache(url)
         now = datetime.now(UTC)
@@ -153,13 +154,13 @@ class CachingClient:
             r = self._http.get(url)
         except httpx.HTTPError as e:
             log.warning("Request failed for %s: %s", _safe_url_for_log(url), type(e).__name__)
-            if cached:
+            if cached and stale_on_error:
                 return cached
             raise FetchError(f"request failed: {_safe_url_for_log(url)}") from e
 
         log.debug("GET %s -> %s", _safe_url_for_log(url), r.status_code)
         if r.status_code != 200:
-            if cached:
+            if cached and stale_on_error:
                 return cached
             raise FetchError(f"HTTP {r.status_code} for {_safe_url_for_log(url)}")
 

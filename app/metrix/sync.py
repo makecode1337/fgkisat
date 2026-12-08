@@ -248,10 +248,22 @@ def resolve_locations(client: CachingClient, settings: Settings) -> int:
         log.warning("Course registry unavailable: %s", e)
         registry = None
 
+    # The first failed Nominatim request stops the lookups for this run: during an outage
+    # each further query would wait for its own timeout, or press on after a refusal, and a
+    # run must fit in the CI time limit. Rows left without a location are tried on the next.
+    nominatim_failed = False
+
     def nominatim(q: str) -> list[dict]:
+        nonlocal nominatim_failed
+        if nominatim_failed:
+            return []
         try:
             return geocode.search_venue(settings, q)
-        except (FetchError, ValueError):
+        except FetchError as e:
+            log.warning("Nominatim lookups stopped for this run: %s", e)
+            nominatim_failed = True
+            return []
+        except ValueError:
             return []
 
     found: dict[tuple, object] = {}

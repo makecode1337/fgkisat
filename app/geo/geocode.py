@@ -25,15 +25,19 @@ def _get_client(s: Settings) -> CachingClient:
     return _client
 
 
-def _search_raw(s: Settings, params: dict) -> list[dict]:
+def _search_raw(s: Settings, params: dict, *, stale_on_error: bool = True) -> list[dict]:
     url = f"{s.nominatim_base_url}/search?{urlencode(params)}"
-    resp = _get_client(s).get(url, CACHE_MAX_AGE_S)
+    resp = _get_client(s).get(url, CACHE_MAX_AGE_S, stale_on_error=stale_on_error)
     data = json.loads(resp.text)
     return data if isinstance(data, list) else []
 
 
 def search_venue(s: Settings, query: str, limit: int = 2) -> list[dict]:
-    """Raw Nominatim results (incl. category/type) for venue resolution during sync."""
+    """Raw Nominatim results (incl. category/type) for venue resolution during sync.
+
+    A failed request raises FetchError even when an expired answer is on disk: the sync
+    stops its lookups for the run on the first failure (app.metrix.sync.resolve_locations).
+    """
     q = " ".join(query.split())[:MAX_QUERY_LEN]
     if len(q) < 2:
         return []
@@ -44,7 +48,7 @@ def search_venue(s: Settings, query: str, limit: int = 2) -> list[dict]:
         "countrycodes": s.country_code.lower(),
         "accept-language": "fi",
     }
-    return _search_raw(s, params)
+    return _search_raw(s, params, stale_on_error=False)
 
 
 def search(s: Settings, query: str, limit: int = 5) -> list[dict]:

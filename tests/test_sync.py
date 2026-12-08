@@ -92,6 +92,7 @@ NOMINATIM = {
     "Vanha kenttä, Mäntylä": [
         {"lat": "61.50", "lon": "23.70", "category": "leisure", "display_name": "Vanha kenttä, Mäntylä"}],
 }
+REAL_SEARCH_VENUE = geocode.search_venue  # the env fixture replaces it with the table above
 
 
 @pytest.fixture
@@ -196,6 +197,91 @@ def test_locations(env):
     assert src[9100050] is None and r[9100050]["lat"] is None  # course id unknown, name not found
     assert src[9100070] is None  # no course at all
     assert env.queries == ["Sompion koulu, Kerava", "Vanha kenttä, Mäntylä", "Kuusiston DiscGolfPark"]
+
+
+# ------------------------------------------------------------- Nominatim outage
+
+
+class FakeNominatim:
+    """Nominatim's search on a mock transport: answers from NOMINATIM, or times out when down."""
+
+    def __init__(self):
+        self.down = False
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectTimeout("timed out", request=request)
+        return httpx.Response(200, json=NOMINATIM.get(request.url.params["q"], []))
+
+
+@pytest.fixture
+def nominatim(env, monkeypatch):
+    """The real geocode.search_venue and its CachingClient, with Nominatim on a mock transport."""
+    fake = FakeNominatim()
+    client = CachingClient(env.settings.cache_dir, "test-agent", min_interval=0.0)
+    real = client._http
+    client._http = httpx.Client(transport=httpx.MockTransport(fake), headers=real.headers)
+    real.close()
+    monkeypatch.setattr(geocode, "search_venue", REAL_SEARCH_VENUE)
+    monkeypatch.setattr(geocode, "_client", client)
+    yield fake
+    client.close()
+
+
+def nominatim_placed(env) -> set[int]:
+    return {cid for cid, x in rows(env).items() if x["location_source"] == "nominatim"}
+
+
+def warnings_from(caplog, logger: str) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == logger and r.levelno >= logging.WARNING]
+
+
+def test_a_nominatim_outage_costs_one_request_per_run(env, nominatim, caplog):
+    """The first failure stops the lookups for the run: during an outage each further query
+    would wait for its own timeout (30 s), and a run must fit in the CI time limit."""
+    nominatim.down = True
+    with caplog.at_level(logging.WARNING):
+        assert run(env)["status"] == "ok"
+    assert len(nominatim.requests) == 1  # of the three venues that need Nominatim
+    assert len(warnings_from(caplog, "app.metrix.client")) == 1
+    assert len(warnings_from(caplog, "app.metrix.sync")) == 1  # lookups stopped for this run
+    r = rows(env)
+    assert r[9100020]["lat"] is None and r[9100031]["lat"] is None
+    # The registry still places what it can.
+    assert r[9100001]["location_source"] == "course_id" and r[9100012]["location_source"] == "course_registry"
+
+    nominatim.down = False  # the next run tries the venues again
+    run(env)
+    assert {9100020, 9100031} <= nominatim_placed(env)
+
+
+def test_an_old_answer_on_disk_does_not_hide_a_nominatim_outage(env, nominatim, caplog):
+    """The client falls back to an expired copy when a request fails. For these lookups the
+    failure must still show, or each venue with an old answer would cost its own timeout."""
+    run(env)
+    assert len(nominatim.requests) == 3 and {9100020, 9100031} <= nominatim_placed(env)
+    # Thirty-one days on, the answers on disk have expired, and the venues need a lookup again.
+    metas = list((env.settings.cache_dir / "nominatim.openstreetmap.org").glob("*.meta.json"))
+    assert len(metas) == 3
+    for m in metas:
+        meta = json.loads(m.read_text(encoding="utf-8"))
+        meta["fetched_at"] = (datetime.fromisoformat(meta["fetched_at"]) - timedelta(days=31)).isoformat()
+        m.write_text(json.dumps(meta), encoding="utf-8")
+    with session(env.settings.db_path) as conn:
+        conn.execute(
+            "UPDATE competitions SET lat = NULL, lng = NULL, location_source = NULL, location_note = NULL"
+            " WHERE location_source = 'nominatim'"
+        )
+    nominatim.requests.clear()
+    nominatim.down = True
+    with caplog.at_level(logging.WARNING):
+        assert run(env)["status"] == "ok"
+    assert len(nominatim.requests) == 1
+    assert len(warnings_from(caplog, "app.metrix.sync")) == 1
+    # Not even the expired answers are used: these venues wait for the next run.
+    assert nominatim_placed(env) == set()
 
 
 # ------------------------------------------------------------------ leaks

@@ -108,6 +108,28 @@ def test_cached_get_still_uses_the_disk_cache(tmp_path):
     assert len(files_under(tmp_path / "cache")) == 2  # body + meta
 
 
+@pytest.mark.parametrize("failure", ["status", "network"])
+def test_a_failed_request_falls_back_to_the_old_copy_unless_told_not_to(tmp_path, failure):
+    up = True
+
+    def handler(request):
+        if up:
+            return httpx.Response(200, text="old answer")
+        if failure == "status":
+            return httpx.Response(503, text="unavailable")
+        raise httpx.ConnectTimeout("timed out", request=request)
+
+    c = client_with(tmp_path, handler)
+    url = "https://nominatim.openstreetmap.org/search?q=Sompio"
+    c.get(url)
+    up = False
+    old = c.get(url)  # max_age_s=None: always asks first
+    assert old.text == "old answer" and old.from_cache
+    with pytest.raises(FetchError):
+        c.get(url, stale_on_error=False)
+    assert c.read_cache(url).text == "old answer"  # the copy stays on disk
+
+
 def test_tests_cannot_reach_the_real_network():
     with pytest.raises(AssertionError, match="network access in tests"):
         httpx.get("https://discgolfmetrix.com/")
