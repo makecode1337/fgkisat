@@ -82,6 +82,8 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 18,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
 }).addTo(map);
+// Metrix lets the site use its data on condition that the site credits Metrix.
+map.attributionControl.addAttribution('Kilpailut &copy; <a href="https://discgolfmetrix.com" target="_blank" rel="noopener">Disc Golf Metrix</a>');
 const markerLayer = L.layerGroup().addTo(map);
 let homeMarker = null;
 

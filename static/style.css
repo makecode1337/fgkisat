@@ -43,6 +43,8 @@ body {
   padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
 }
 .topbar h1 { font-size: 17px; margin: 0; }
+/* The site title of the disc look (theme.css). The classic look has its title in the top bar. */
+.brand { display: none; }
 .status { display: flex; align-items: center; gap: 10px; color: var(--muted); }
 
 .layout {
@@ -163,6 +165,10 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; tex
   box-shadow: 0 1px 4px rgba(0,0,0,.3); font-size: 12px; line-height: 1.7;
 }
 .legend summary { cursor: pointer; font-weight: 600; }
+/* On a narrow map the credits in the corner reach under the legend: lift the legend above them. */
+@media (max-width: 700px) {
+  .leaflet-bottom.leaflet-left { bottom: 18px; }
+}
 .legend .pin { display: inline-flex; width: 12px; height: 12px; vertical-align: -2px; margin-right: 5px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--none); margin-right: 3px; }
 .dot.st-open { background: var(--open); }

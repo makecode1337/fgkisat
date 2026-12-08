@@ -3,12 +3,14 @@
 There are no browser tests. These catch the likeliest breakage after a feature is removed:
 the script looking up an element that is no longer on the page (which stops the whole
 script) and a syntax error. They also guard the rule that the browser never talks to
-Metrix and never sees the Integration code.
+Metrix and never sees the Integration code, and that the public look names the site and
+credits Metrix.
 """
 
 import re
 import shutil
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,51 @@ HTML = (STATIC / "index.html").read_text(encoding="utf-8")
 APP = (STATIC / "app.js").read_text(encoding="utf-8")
 HTML_IDS = set(re.findall(r'\bid="([^"]+)"', HTML))
 OWN_FILES = [p for p in STATIC.rglob("*") if p.is_file() and "vendor" not in p.parts]
+
+# Elements without an end tag.
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+
+class PageOutline(HTMLParser):
+    """The page's h1 headings and links, each with the elements it sits in."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.open = []  # (tag, classes) of the elements open at this point
+        self.headings = []  # (text, enclosing elements)
+        self.links = []  # (href, enclosing elements)
+        self._heading = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "a":
+            self.links.append((a.get("href"), list(self.open)))
+        if tag == "h1":
+            self._heading = ([], list(self.open))
+        if tag not in VOID:
+            self.open.append((tag, set((a.get("class") or "").split())))
+
+    def handle_endtag(self, tag):
+        if tag in VOID or tag not in (t for t, _ in self.open):
+            return
+        while self.open.pop()[0] != tag:
+            pass
+        if tag == "h1" and self._heading:
+            parts, enclosing = self._heading
+            self.headings.append((" ".join("".join(parts).split()), enclosing))
+            self._heading = None
+
+    def handle_data(self, data):
+        if self._heading:
+            self._heading[0].append(data)
+
+
+def inside(enclosing, *, tag=None, cls=None):
+    return any(t == tag or cls in classes for t, classes in enclosing)
+
+
+PAGE = PageOutline(HTML)
 
 
 def test_ids_used_by_the_script_exist_on_the_page():
@@ -85,3 +132,26 @@ def test_content_security_policy_stays_strict():
 def test_no_separator_before_a_value_that_may_be_empty():
     """No "2.12.2026 · " ending in a dot: competitions without a course name are common."""
     assert re.findall(r'· \$\{esc\([^)]*\|\| ""\)\}', APP) == []
+
+
+def test_the_site_title_is_outside_the_top_bar_that_the_public_look_hides():
+    # The disc look, the only one of the public site, hides .topbar (theme.css).
+    titles = [text for text, enclosing in PAGE.headings if not inside(enclosing, cls="topbar")]
+    assert titles == ["Frisbeegolfkilpailut kartalla"]
+
+
+def test_disc_golf_metrix_is_credited_with_a_link_on_the_main_view():
+    # Metrix lets the site use its data on condition that the site credits Metrix. The About
+    # dialog needs a click, and the public look hides the top bar.
+    hrefs = [
+        href for href, enclosing in PAGE.links
+        if not inside(enclosing, tag="dialog") and not inside(enclosing, cls="topbar")
+    ]
+    assert "https://discgolfmetrix.com" in hrefs
+
+
+def test_the_map_credits_disc_golf_metrix_in_both_versions():
+    # A text check: it sees a version condition only on the same line as the credit.
+    credits = [line for line in APP.splitlines() if "ttribution" in line and "https://discgolfmetrix.com" in line]
+    assert credits
+    assert not [line for line in credits if "STATIC_SITE" in line]

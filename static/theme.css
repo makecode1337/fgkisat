@@ -1,7 +1,7 @@
 /* "disc" theme. Everything is scoped to html[data-theme="disc"], so switching to
    data-theme="classic" restores the original look untouched.
 
-   Contents: 1. base + no top bar  2. left panel  3. right panel  4. map markers */
+   Contents: 1. base: no top bar, site title  2. left panel  3. right panel  4. map markers */
 
 /* ------------------------------------------------------------ 1. base */
 html[data-theme="disc"] body {
@@ -10,7 +10,24 @@ html[data-theme="disc"] body {
   -webkit-font-smoothing: antialiased;
 }
 html[data-theme="disc"] .topbar { display: none; }
-html[data-theme="disc"] .layout { grid-template-columns: 300px 1fr 400px; }
+/* The site title takes the top of the left column; the map and the list run the full height. */
+html[data-theme="disc"] .layout { grid-template-columns: 300px 1fr 400px; grid-template-rows: auto minmax(0, 1fr); }
+html[data-theme="disc"] .filters { grid-column: 1; grid-row: 2; }
+html[data-theme="disc"] .map-wrap { grid-column: 2; grid-row: 1 / -1; }
+html[data-theme="disc"] .results { grid-column: 3; grid-row: 1 / -1; }
+html[data-theme="disc"] .brand {
+  display: block; grid-column: 1; grid-row: 1;
+  padding: 18px 18px 4px; background: var(--panel); border-right: 1px solid var(--hairline);
+}
+html[data-theme="disc"] .brand h1 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+html[data-theme="disc"] .brand p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+html[data-theme="disc"] .brand p span { white-space: nowrap; } /* a break goes after the dot */
+html[data-theme="disc"] .brand a { color: var(--accent); text-decoration: none; }
+html[data-theme="disc"] .brand a:hover { text-decoration: underline; }
+/* Narrow screens stack the panels (style.css): the title comes first, above the map. */
+@media (max-width: 1000px) {
+  html[data-theme="disc"] .brand { padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--hairline); }
+}
 html[data-theme="disc"] {
   --field: color-mix(in srgb, var(--text) 6%, var(--panel));
   --field-hover: color-mix(in srgb, var(--text) 10%, var(--panel));
