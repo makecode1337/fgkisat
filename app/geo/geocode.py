@@ -25,11 +25,19 @@ def _get_client(s: Settings) -> CachingClient:
     return _client
 
 
+def _results(text: str) -> list[dict]:
+    """Nominatim's answer, a JSON list of results. ValueError for anything else (an error
+    page, say), which the client then neither returns nor caches."""
+    data = json.loads(text)
+    if not isinstance(data, list):
+        raise ValueError("not a list of results")
+    return data
+
+
 def _search_raw(s: Settings, params: dict, *, stale_on_error: bool = True) -> list[dict]:
     url = f"{s.nominatim_base_url}/search?{urlencode(params)}"
-    resp = _get_client(s).get(url, CACHE_MAX_AGE_S, stale_on_error=stale_on_error)
-    data = json.loads(resp.text)
-    return data if isinstance(data, list) else []
+    resp = _get_client(s).get(url, CACHE_MAX_AGE_S, stale_on_error=stale_on_error, validate=_results)
+    return _results(resp.text)
 
 
 def search_venue(s: Settings, query: str, limit: int = 2) -> list[dict]:

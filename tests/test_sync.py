@@ -207,12 +207,15 @@ class FakeNominatim:
 
     def __init__(self):
         self.down = False
+        self.broken: str | None = None  # a body to answer every query with, status 200
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.down:
             raise httpx.ConnectTimeout("timed out", request=request)
+        if self.broken is not None:
+            return httpx.Response(200, text=self.broken)
         return httpx.Response(200, json=NOMINATIM.get(request.url.params["q"], []))
 
 
@@ -282,6 +285,16 @@ def test_an_old_answer_on_disk_does_not_hide_a_nominatim_outage(env, nominatim, 
     assert len(warnings_from(caplog, "app.metrix.sync")) == 1
     # Not even the expired answers are used: these venues wait for the next run.
     assert nominatim_placed(env) == set()
+
+
+def test_an_unusable_nominatim_answer_is_not_kept_and_stops_the_lookups(env, nominatim):
+    nominatim.broken = "<html>Service temporarily unavailable</html>"
+    run(env)
+    assert len(nominatim.requests) == 1
+    assert not list((env.settings.cache_dir / "nominatim.openstreetmap.org").glob("*"))
+    nominatim.broken = None  # the next run asks again instead of reading the broken answer
+    run(env)
+    assert {9100020, 9100031} <= nominatim_placed(env)
 
 
 # ------------------------------------------------------------------ leaks
@@ -408,6 +421,22 @@ def test_registry_failure_does_not_stop_the_sync(env):
     assert set(r) == STORED
 
 
+def test_without_the_registry_nothing_is_placed_until_it_is_back(env):
+    """A lookup without the registry would lack the course's exact coordinates and the city the
+    query needs, and its answer would be kept for good: the rows wait for the registry instead."""
+    env.metrix.courses_text = None
+    run(env)
+    assert env.queries == []
+    assert all(x["lat"] is None for x in rows(env).values())
+    env.metrix.courses_text = COURSES_TEXT
+    (marker,) = env.settings.cache_dir.rglob("*.attempt")  # a day after the failed attempt
+    marker.write_text((datetime.fromisoformat(marker.read_text()) - timedelta(hours=24)).isoformat())
+    run(env)
+    r = rows(env)
+    assert r[9100001]["location_source"] == "course_id"
+    assert r[9100020]["location_source"] == "nominatim" and "Sompion koulu, Kerava" in env.queries  # with the city
+
+
 def test_a_failing_registry_is_asked_at_most_once_a_day(env):
     """Metrix allows the course registry once a day, and a failed attempt counts."""
     env.metrix.courses_text = None
@@ -421,6 +450,18 @@ def test_a_failing_registry_is_asked_at_most_once_a_day(env):
     marker.write_text((datetime.fromisoformat(marker.read_text()) - timedelta(hours=24)).isoformat())
     run(env)
     assert len([r for r in env.metrix.requests if r.url.params.get("content") == "courses_list"]) == 2
+    assert rows(env)[9100001]["location_source"] == "course_id"
+
+
+def test_a_registry_answer_that_is_not_a_registry_is_not_kept(env):
+    env.metrix.courses_text = "<html>Metrix is down for maintenance</html>"
+    run(env)
+    assert rows(env)[9100001]["lat"] is None
+    assert not list(env.settings.cache_dir.rglob("*.body"))
+    env.metrix.courses_text = COURSES_TEXT
+    (marker,) = env.settings.cache_dir.rglob("*.attempt")  # the failed attempt still counts
+    marker.write_text((datetime.fromisoformat(marker.read_text()) - timedelta(hours=24)).isoformat())
+    run(env)
     assert rows(env)[9100001]["location_source"] == "course_id"
 
 

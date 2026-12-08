@@ -7,6 +7,18 @@ from app.metrix.locate import CourseRegistry, nominatim_queries, resolve
 FIX = Path(__file__).parent / "fixtures"
 
 
+@pytest.mark.parametrize("text", [
+    "<html>busy</html>", "", "null", "{}", '{"error": "busy"}', '{"courses": []}', "[]", '{"courses": "x"}',
+])
+def test_text_that_is_not_a_registry_is_refused(text):
+    with pytest.raises(ValueError):
+        CourseRegistry.from_json(text)
+
+
+def test_a_registry_may_be_a_bare_list():
+    assert len(CourseRegistry.from_json('[{"ID": "1", "Fullname": "Rata", "X": "60.1", "Y": "24.9"}]')) == 1
+
+
 @pytest.fixture(scope="module")
 def registry():
     return CourseRegistry.from_json((FIX / "courses_fi_subset.json").read_text(encoding="utf-8"))

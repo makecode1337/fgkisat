@@ -4,7 +4,8 @@ Every response body fetched with `get` is stored under data/cache/<host>/<sha256
 with a .meta.json sidecar (url, status, fetched_at). Callers pass max_age to decide whether a
 cached copy is fresh enough; otherwise a new request is made (respecting the rate limit). A
 caller that may ask only so often passes retry_after_s: the time of each attempt is then
-kept in an .attempt file next to them, failed attempts included.
+kept in an .attempt file next to them, failed attempts included. A caller that passes validate
+gets only answers it can use: anything else counts as a failed request and is not cached.
 
 Requests that carry a secret (the Metrix Integration code) use `get_uncached` instead: the
 secret travels only in the query parameters, nothing is written to disk and no error message
@@ -19,6 +20,7 @@ import logging
 import re
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -65,6 +67,14 @@ class FetchError(RuntimeError):
 
 
 _COORDS_RE = re.compile(r"-?\d+\.\d+,-?\d+\.\d+(?:;-?\d+\.\d+,-?\d+\.\d+)*")
+
+
+def _usable(text: str, validate: Callable[[str], object]) -> bool:
+    try:
+        validate(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _safe_url_for_log(url: str) -> str:
@@ -163,6 +173,7 @@ class CachingClient:
         *,
         stale_on_error: bool = True,
         retry_after_s: float | None = None,
+        validate: Callable[[str], object] | None = None,
     ) -> CachedResponse:
         """Return a cached response if younger than max_age_s, else fetch.
 
@@ -172,8 +183,13 @@ class CachingClient:
 
         retry_after_s: at most one request in this many seconds, failed ones included. Until
         then the cached copy is returned however old, or FetchError raised without one.
+
+        validate: raises ValueError for a body the caller cannot use. Such an answer counts as
+        a failed request and is not cached, and such a copy in the cache counts as none.
         """
         cached = self.read_cache(url)
+        if cached is not None and validate is not None and not _usable(cached.text, validate):
+            cached = None  # cached before answers were checked
         now = datetime.now(UTC)
         if cached and max_age_s is not None:
             if (now - cached.fetched_at).total_seconds() <= max_age_s:
@@ -207,6 +223,11 @@ class CachingClient:
             if cached and stale_on_error:
                 return cached
             raise FetchError(f"HTTP {r.status_code} for {_safe_url_for_log(url)}")
+        if validate is not None and not _usable(r.text, validate):
+            log.warning("Unusable response from %s", _safe_url_for_log(url))
+            if cached and stale_on_error:
+                return cached
+            raise FetchError(f"unusable response from {_safe_url_for_log(url)}")
 
         resp = CachedResponse(
             url=url, status=r.status_code, text=r.text, fetched_at=now, from_cache=False

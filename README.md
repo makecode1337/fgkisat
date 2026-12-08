@@ -356,7 +356,10 @@ https://github.com/makecode1337/fgkisat/issues
   sijainti haetaan ratarekisteristä nimen perusteella tai Nominatimista, ja vain yksiselitteinen tulos
   hyväksytään; nämä on merkitty likimääräisiksi. Loput näkyvät vain listassa merkinnällä 📍?. Kisan nimestä ei
   poimita paikkakuntaa. Jos Nominatim ei vastaa, sijaintihaut lopetetaan siltä haulta ensimmäiseen virheeseen,
-  ja paikat haetaan seuraavalla kerralla.
+  ja paikat haetaan seuraavalla kerralla. Jos Metrixin ratarekisteriä ei saada (eikä aiempaa kopiota ole),
+  sijainteja ei haeta lainkaan ennen kuin se saadaan: ilman sitä haulta puuttuisivat radan tarkat
+  koordinaatit ja paikkakunta, ja tulos jäisi voimaan. Virhesivuja tai muuten käyttökelvottomia vastauksia
+  ei tallenneta välimuistiin.
 - **Vajaa vastaus.** Jos rajapinta palauttaa alle puolet kannassa jo olevista saman aikavälin kilpailuista (ja
   niitä on vähintään 20), haku hylätään ja vanha data säilyy. Jos lasku on todellinen, poista `data/app.db`.
 - **Treenit ja kokoukset.** Metrix listaa myös treeni- ja hallivuoroja sekä seurojen kokouksia kilpailuina.

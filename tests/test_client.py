@@ -200,6 +200,30 @@ def test_an_old_copy_without_an_attempt_record_counts_from_its_fetch_time(tmp_pa
     assert len(calls) == 2
 
 
+def test_an_unusable_answer_is_not_cached(tmp_path):
+    body = "<html>busy</html>"
+    c = client_with(tmp_path, lambda r: httpx.Response(200, text=body))
+    with pytest.raises(FetchError, match="unusable"):
+        c.get(REGISTRY, DAY, validate=json.loads)
+    assert files_under(tmp_path / "cache") == []
+    body = '{"courses": [1]}'
+    assert c.get(REGISTRY, DAY, validate=json.loads).text == body
+    body = "<html>busy</html>"  # later the old copy is used instead, and kept
+    assert c.get(REGISTRY, validate=json.loads).text == '{"courses": [1]}'
+    with pytest.raises(FetchError, match="unusable"):
+        c.get(REGISTRY, validate=json.loads, stale_on_error=False)
+    assert c.read_cache(REGISTRY).text == '{"courses": [1]}'
+
+
+def test_an_unusable_copy_in_the_cache_counts_as_none(tmp_path):
+    """A copy cached before answers were checked is asked for again, however fresh."""
+    answers = iter(["<html>busy</html>", '{"courses": [1]}'])
+    c = client_with(tmp_path, lambda r: httpx.Response(200, text=next(answers)))
+    c.get(REGISTRY)
+    assert c.get(REGISTRY, DAY, validate=json.loads).text == '{"courses": [1]}'
+    assert c.read_cache(REGISTRY).text == '{"courses": [1]}'
+
+
 def test_tests_cannot_reach_the_real_network():
     with pytest.raises(AssertionError, match="network access in tests"):
         httpx.get("https://discgolfmetrix.com/")

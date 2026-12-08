@@ -85,9 +85,16 @@ class CourseRegistry:
 
     @classmethod
     def from_json(cls, text: str) -> CourseRegistry:
+        """The registry from Metrix's courses_list answer ({"courses": [...]} or a bare list).
+
+        Raises ValueError for anything else, an empty list included: Finland has hundreds of
+        courses, so that is an error page or a changed format, not a registry.
+        """
         data = json.loads(text)
         courses = data.get("courses") if isinstance(data, dict) else data
-        return cls(courses if isinstance(courses, list) else [])
+        if not isinstance(courses, list) or not courses:
+            raise ValueError("not a course registry")
+        return cls(courses)
 
     def __len__(self) -> int:
         return len(self._by_name)

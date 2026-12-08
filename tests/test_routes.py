@@ -4,6 +4,7 @@ import json
 import threading
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 
 pytest.importorskip("fastapi")
@@ -13,7 +14,9 @@ from app import settings_store  # noqa: E402
 from app.api import routes  # noqa: E402
 from app.db import connect, init_db  # noqa: E402
 from app.filters import CompetitionView  # noqa: E402
+from app.geo import geocode  # noqa: E402
 from app.main import app  # noqa: E402
+from app.metrix.client import CachingClient  # noqa: E402
 from tests.conftest import make_settings  # noqa: E402
 
 
@@ -61,6 +64,21 @@ def test_competitions(server):
     assert set(item) == set(CompetitionView.__dataclass_fields__)
     assert (item["pdga_tier"], item["registration_status"]) == ("C", "open")
     assert data["excluded_unknown"] == {"registration": 0, "duration": 0, "distance": 0}
+
+
+def test_address_search_with_an_unusable_answer_fails_cleanly(server, monkeypatch):
+    client, s, *_ = server
+    nominatim = CachingClient(s.cache_dir, "test-agent", min_interval=0.0)
+    real = nominatim._http
+    nominatim._http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html>busy</html>")))
+    real.close()
+    monkeypatch.setattr(geocode, "_client", nominatim)
+    try:
+        r = client.get("/api/geocode", params={"q": "Helsinki"})
+    finally:
+        nominatim.close()
+    assert r.status_code == 502
+    assert not [p for p in s.cache_dir.rglob("*") if p.is_file()]  # nothing kept to be read again
 
 
 def test_impossible_coordinates_do_not_break_the_list(server):

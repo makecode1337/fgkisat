@@ -235,7 +235,9 @@ def resolve_locations(client: CachingClient, settings: Settings) -> int:
     """Fill lat/lng for competitions without a location. Returns how many were placed.
 
     Rows keep a location until their course changes. Rows still without one are tried
-    again on each run; repeated Nominatim queries come from its disk cache.
+    again on each run; repeated Nominatim queries come from its disk cache. Without the
+    course registry nothing is placed: a Nominatim lookup would lack the course's exact
+    coordinates and the city the query needs, and its answer would be kept.
     """
     with session(settings.db_path) as conn:
         rows = conn.execute("SELECT id, course_id, course_name FROM competitions WHERE lat IS NULL").fetchall()
@@ -243,11 +245,13 @@ def resolve_locations(client: CachingClient, settings: Settings) -> int:
     if not todo:
         return 0
     try:
-        resp = client.get(courses_url(settings), COURSES_MAX_AGE_S, retry_after_s=COURSES_MAX_AGE_S)
+        resp = client.get(
+            courses_url(settings), COURSES_MAX_AGE_S, retry_after_s=COURSES_MAX_AGE_S, validate=CourseRegistry.from_json
+        )
         registry = CourseRegistry.from_json(resp.text)
     except (FetchError, ValueError) as e:
-        log.warning("Course registry unavailable: %s", e)
-        registry = None
+        log.warning("Course registry unavailable, no locations this run: %s", e)
+        return 0
 
     # The first failed Nominatim request stops the lookups for this run: during an outage
     # each further query would wait for its own timeout, or press on after a refusal, and a
