@@ -1,4 +1,6 @@
+import json
 import logging
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -128,6 +130,74 @@ def test_a_failed_request_falls_back_to_the_old_copy_unless_told_not_to(tmp_path
     with pytest.raises(FetchError):
         c.get(url, stale_on_error=False)
     assert c.read_cache(url).text == "old answer"  # the copy stays on disk
+
+
+DAY = 24 * 3600
+REGISTRY = "https://discgolfmetrix.com/api.php?content=courses_list&country_code=FI"
+
+
+def age_files(cache, suffix: str, hours: float) -> None:
+    """Move the times in the cache's `suffix` files (attempt markers or metadata) back."""
+    files = list(cache.rglob(f"*{suffix}"))
+    assert files
+    for f in files:
+        if suffix == ".attempt":
+            f.write_text((datetime.fromisoformat(f.read_text()) - timedelta(hours=hours)).isoformat())
+        else:
+            meta = json.loads(f.read_text())
+            meta["fetched_at"] = (datetime.fromisoformat(meta["fetched_at"]) - timedelta(hours=hours)).isoformat()
+            f.write_text(json.dumps(meta))
+
+
+def test_with_retry_after_a_failed_request_counts_as_the_attempt(tmp_path):
+    calls = []
+    status = 503
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(status, text="registry")
+
+    c = client_with(tmp_path, handler)
+    with pytest.raises(FetchError):
+        c.get(REGISTRY, DAY, retry_after_s=DAY)
+    status = 200
+    with pytest.raises(FetchError, match="not retried"):
+        c.get(REGISTRY, DAY, retry_after_s=DAY)  # within a day of the failed attempt
+    assert len(calls) == 1
+    age_files(tmp_path / "cache", ".attempt", hours=24)
+    assert c.get(REGISTRY, DAY, retry_after_s=DAY).text == "registry"
+    assert len(calls) == 2
+
+
+def test_with_retry_after_an_old_copy_is_used_without_asking_again(tmp_path):
+    up = True
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, text="registry v1") if up else httpx.Response(503)
+
+    c = client_with(tmp_path, handler)
+    c.get(REGISTRY, DAY, retry_after_s=DAY)
+    age_files(tmp_path / "cache", ".meta.json", hours=48)  # two days on: the copy is old
+    age_files(tmp_path / "cache", ".attempt", hours=48)
+    up = False
+    assert c.get(REGISTRY, DAY, retry_after_s=DAY).text == "registry v1"  # asked, failed, old copy
+    assert c.get(REGISTRY, DAY, retry_after_s=DAY).text == "registry v1"  # not asked again today
+    assert len(calls) == 2
+
+
+def test_an_old_copy_without_an_attempt_record_counts_from_its_fetch_time(tmp_path):
+    """Copies cached before attempts were recorded: the fetch was the last attempt."""
+    calls = []
+    c = client_with(tmp_path, lambda r: calls.append(r) or httpx.Response(200, text="registry"))
+    c.get(REGISTRY)  # without retry_after_s nothing records the attempt
+    assert not list((tmp_path / "cache").rglob("*.attempt"))
+    age_files(tmp_path / "cache", ".meta.json", hours=23)
+    assert c.get(REGISTRY, 3600, retry_after_s=DAY).from_cache  # fetched 23 h ago: not yet
+    age_files(tmp_path / "cache", ".meta.json", hours=2)
+    assert not c.get(REGISTRY, 3600, retry_after_s=DAY).from_cache  # 25 h ago: asked again
+    assert len(calls) == 2
 
 
 def test_tests_cannot_reach_the_real_network():

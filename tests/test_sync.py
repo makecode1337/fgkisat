@@ -408,6 +408,22 @@ def test_registry_failure_does_not_stop_the_sync(env):
     assert set(r) == STORED
 
 
+def test_a_failing_registry_is_asked_at_most_once_a_day(env):
+    """Metrix allows the course registry once a day, and a failed attempt counts."""
+    env.metrix.courses_text = None
+    run(env)
+    env.metrix.courses_text = COURSES_TEXT
+    run(env)  # the registry is back, but a day has not passed
+    registry_requests = [r for r in env.metrix.requests if r.url.params.get("content") == "courses_list"]
+    assert len(registry_requests) == 1
+    assert rows(env)[9100001]["lat"] is None
+    (marker,) = env.settings.cache_dir.rglob("*.attempt")
+    marker.write_text((datetime.fromisoformat(marker.read_text()) - timedelta(hours=24)).isoformat())
+    run(env)
+    assert len([r for r in env.metrix.requests if r.url.params.get("content") == "courses_list"]) == 2
+    assert rows(env)[9100001]["location_source"] == "course_id"
+
+
 def test_finished_competitions_leave_on_a_later_run(env):
     run(env)
     run(env, now=datetime(2027, 1, 21, 9, 0, tzinfo=HEL))

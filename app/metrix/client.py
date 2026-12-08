@@ -2,7 +2,9 @@
 
 Every response body fetched with `get` is stored under data/cache/<host>/<sha256(url)>.body
 with a .meta.json sidecar (url, status, fetched_at). Callers pass max_age to decide whether a
-cached copy is fresh enough; otherwise a new request is made (respecting the rate limit).
+cached copy is fresh enough; otherwise a new request is made (respecting the rate limit). A
+caller that may ask only so often passes retry_after_s: the time of each attempt is then
+kept in an .attempt file next to them, failed attempts included.
 
 Requests that carry a secret (the Metrix Integration code) use `get_uncached` instead: the
 secret travels only in the query parameters, nothing is written to disk and no error message
@@ -18,7 +20,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -107,6 +109,26 @@ class CachingClient:
         d = self.cache_dir / host
         return d / f"{key}.body", d / f"{key}.meta.json"
 
+    def _attempt_path(self, url: str) -> Path:
+        return self._paths(url)[0].with_suffix(".attempt")
+
+    def last_attempt(self, url: str) -> datetime | None:
+        """When a request for `url` was last sent by a get with retry_after_s, whatever came
+        of it. A copy cached before attempts were recorded counts from its fetch time."""
+        p = self._attempt_path(url)
+        try:
+            text = p.read_text(encoding="utf-8").strip()
+        except OSError:
+            cached = self.read_cache(url)
+            return cached.fetched_at if cached else None
+        try:
+            when = datetime.fromisoformat(text)
+            if when.tzinfo is not None:
+                return when
+        except ValueError:
+            pass
+        return datetime.fromtimestamp(p.stat().st_mtime, UTC)  # unreadable: when it was written
+
     def read_cache(self, url: str) -> CachedResponse | None:
         body_p, meta_p = self._paths(url)
         if not (body_p.exists() and meta_p.exists()):
@@ -134,21 +156,43 @@ class CachingClient:
             encoding="utf-8",
         )
 
-    def get(self, url: str, max_age_s: float | None = None, *, stale_on_error: bool = True) -> CachedResponse:
+    def get(
+        self,
+        url: str,
+        max_age_s: float | None = None,
+        *,
+        stale_on_error: bool = True,
+        retry_after_s: float | None = None,
+    ) -> CachedResponse:
         """Return a cached response if younger than max_age_s, else fetch.
 
         max_age_s=None means "always fetch". When the request fails (a network error or a
         status other than 200), a stale cached copy is returned if one exists, unless
         stale_on_error is False: then FetchError is raised and the copy stays on disk.
+
+        retry_after_s: at most one request in this many seconds, failed ones included. Until
+        then the cached copy is returned however old, or FetchError raised without one.
         """
         cached = self.read_cache(url)
         now = datetime.now(UTC)
         if cached and max_age_s is not None:
             if (now - cached.fetched_at).total_seconds() <= max_age_s:
                 return cached
+        if retry_after_s is not None:
+            last = self.last_attempt(url)
+            if last is not None and (now - last).total_seconds() < retry_after_s:
+                if cached:
+                    return cached
+                retry_at = (last + timedelta(seconds=retry_after_s)).isoformat(timespec="seconds")
+                raise FetchError(f"not retried before {retry_at}: {_safe_url_for_log(url)}")
 
         host = urlsplit(url).netloc
         self._limiter(host).wait()
+        if retry_after_s is not None:
+            # Recorded before sending, so an attempt counts whatever happens to it.
+            attempt = self._attempt_path(url)
+            attempt.parent.mkdir(parents=True, exist_ok=True)
+            attempt.write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
         self.requests_made += 1
         try:
             r = self._http.get(url)

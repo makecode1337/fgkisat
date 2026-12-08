@@ -37,7 +37,7 @@ from app.metrix.parsers import ParseError
 log = logging.getLogger(__name__)
 
 METRIX_TZ = ZoneInfo("Europe/Helsinki")  # Finnish competitions are dated in Helsinki time
-COURSES_MAX_AGE_S = 24 * 3600
+COURSES_MAX_AGE_S = 24 * 3600  # Metrix allows the course registry once a day, failed attempts included
 # A parent whose competitions (itself and everything below it) span more than this many
 # days is a series: it is hidden and its events are listed. Otherwise it is one event,
 # shown as a whole, and its rounds are hidden.
@@ -243,7 +243,8 @@ def resolve_locations(client: CachingClient, settings: Settings) -> int:
     if not todo:
         return 0
     try:
-        registry = CourseRegistry.from_json(client.get(courses_url(settings), COURSES_MAX_AGE_S).text)
+        resp = client.get(courses_url(settings), COURSES_MAX_AGE_S, retry_after_s=COURSES_MAX_AGE_S)
+        registry = CourseRegistry.from_json(resp.text)
     except (FetchError, ValueError) as e:
         log.warning("Course registry unavailable: %s", e)
         registry = None

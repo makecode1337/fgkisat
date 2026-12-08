@@ -310,7 +310,7 @@ korvataan. Päivämäärät, ilmoittautumisajat ja sarjarakenne säilyvät, kosk
 | Tieto | Lähde |
 |---|---|
 | Kilpailut: nimi, päivät, kellonaika, rata, lisätiedot (vain paikallinen versio), ilmoittautumisaika, ilmoittautuneet, PDGA-taso, sarjarakenne | Metrixin rajapinta `api.php?content=competitions` (Integration code), yksi pyyntö haun aikana |
-| Radan koordinaatit | Metrixin ratarekisteri `api.php?content=courses_list`, enintään kerran vuorokaudessa |
+| Radan koordinaatit | Metrixin ratarekisteri `api.php?content=courses_list`, enintään kerran vuorokaudessa (myös epäonnistunut yritys lasketaan) |
 | Sijainti, kun rataa ei löydy rekisteristä tunnisteella eikä nimellä | Nominatim (OpenStreetMap), kun paikan nimellä on täsmälleen yksi paikkatyyppinen osuma |
 | Ajomatka, ajoaika ja reitti (vain paikallinen versio) | OSRM, `table`- ja `route`-rajapinnat |
 
