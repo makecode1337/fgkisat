@@ -166,7 +166,8 @@ sijainti seuraavan kerran asetetaan tai poistetaan.
 
 Palvelin kuuntelee vain omaa konetta (`127.0.0.1`). Se hyväksyy vain osoitteet `127.0.0.1` ja `localhost`,
 jotta toinen verkkosivu ei voi lukea kotisijaintia DNS rebinding -tempulla, eikä se tee muutoksia, joita
-toisen sivuston sivu lähettää selaimesi kautta (Origin-otsake).
+toisen sivuston sivu lähettää selaimesi kautta (Origin-otsake). Toiseksi sivustoksi lasketaan myös saman
+koneen toinen palvelin (eri portti).
 
 ### .env
 

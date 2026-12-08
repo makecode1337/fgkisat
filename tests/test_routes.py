@@ -154,3 +154,36 @@ def test_writes_from_other_pages_are_refused(server):
     r = client.post("/api/refresh", headers={"origin": "https://evil.example"})
     assert r.status_code == 403 and calls == []
     assert client.post("/api/refresh", headers={"origin": "http://127.0.0.1:8765"}).json() == {"started": True}
+
+
+@pytest.mark.parametrize("origin", [
+    "http://localhost:3000",  # another server on this machine
+    "http://127.0.0.1:8080",
+    "https://127.0.0.1:8765",  # another scheme
+    "http://localhost:8765",  # this server under its other name is another origin to the browser
+    "http://127.0.0.1",  # port 80
+    "http://127.0.0.1:notaport",
+    "null",  # a sandboxed frame or a local file
+])
+def test_writes_from_another_local_origin_are_refused(server, origin):
+    """The whole origin must be this server's: a page from another port on this machine is
+    another site, and could otherwise start fetches or change the home location."""
+    client, s, calls, _ = server
+    settings_store.set_home(s.settings_file, 60.17, 24.94, "Koti")
+    for method, path, body in (
+        ("POST", "/api/refresh", None),
+        ("PUT", "/api/home", {"lat": 61.5, "lng": 23.8, "label": "Muu"}),
+        ("DELETE", "/api/home", None),
+    ):
+        r = client.request(method, path, headers={"origin": origin}, json=body)
+        assert r.status_code == 403, (method, path)
+    assert calls == []
+    assert client.get("/api/home").json()["label"] == "Koti"
+
+
+def test_writes_from_this_server_are_allowed_under_either_name(server):
+    client, s, calls, _ = server
+    headers = {"origin": "http://localhost:8765", "host": "localhost:8765"}
+    assert client.put("/api/home", headers=headers, json={"lat": 61.5, "lng": 23.8, "label": "Muu"}).status_code == 200
+    headers = {"origin": "http://127.0.0.1:8765"}
+    assert client.delete("/api/home", headers=headers).status_code == 200

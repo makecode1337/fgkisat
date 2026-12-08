@@ -75,17 +75,33 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="fgkisat", version="0.1.0", lifespan=lifespan)
 
 
+def _origin(url: str) -> tuple[str, str, int] | None:
+    """(scheme, host, port) of an origin or URL, with the scheme's default port filled in."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+    except ValueError:  # e.g. a port that is not a number
+        return None
+    if not parts.hostname or port is None:
+        return None
+    return parts.scheme, parts.hostname, port
+
+
 @app.middleware("http")
 async def same_origin_writes(request: Request, call_next):
     """Refuse requests that change something when another web page sends them (CSRF).
 
-    Browsers send Origin with such requests; tools like curl send none and are allowed.
-    PUT and DELETE with JSON already need a CORS preflight, which this server never grants,
-    but a plain POST to /api/refresh does not.
+    Browsers send Origin with such requests; tools like curl send none and are allowed. The
+    whole origin must be this server's own, scheme and port included: a page from another
+    port on this machine is another site. The server's origin comes from the Host header,
+    which TrustedHostMiddleware has checked by then. PUT and DELETE with JSON already need
+    a CORS preflight, which this server never grants, but a plain POST to /api/refresh does not.
     """
     origin = request.headers.get("origin")
-    if request.method not in SAFE_METHODS and origin is not None and urlsplit(origin).hostname not in LOCAL_HOSTS:
-        return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
+    if request.method not in SAFE_METHODS and origin is not None:
+        own = _origin(f"{request.url.scheme}://{request.headers.get('host', '')}")
+        if own is None or _origin(origin) != own:
+            return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
     return await call_next(request)
 
 
