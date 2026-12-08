@@ -9,6 +9,7 @@ credits Metrix.
 
 import re
 import shutil
+import struct
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -155,3 +156,24 @@ def test_the_map_credits_disc_golf_metrix_in_both_versions():
     credits = [line for line in APP.splitlines() if "ttribution" in line and "https://discgolfmetrix.com" in line]
     assert credits
     assert not [line for line in credits if "STATIC_SITE" in line]
+
+
+def meta(attr, key):
+    m = re.search(rf'<meta {attr}="{re.escape(key)}" content="([^"]*)">', HTML)
+    return m.group(1) if m else None
+
+
+def test_a_shared_link_gets_a_title_a_description_and_a_language():
+    description = meta("name", "description")
+    assert description
+    assert meta("property", "og:description") == description
+    assert meta("property", "og:title") == "Frisbeegolfkilpailut kartalla"
+    assert meta("property", "og:locale") == "fi_FI"
+
+
+def test_the_link_preview_image_is_a_small_1200_by_630_png():
+    # The size Facebook, WhatsApp and Discord show as a large preview.
+    data = (STATIC / "og.png").read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", data[16:24]) == (1200, 630)  # width and height from the IHDR chunk
+    assert len(data) < 1_000_000

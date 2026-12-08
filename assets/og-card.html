@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Source of static/og.png, the link preview image (1200 x 630). To render it again, in the
+     project folder:
+
+     firefox --headless --no-remote --profile "$(mktemp -d)" --window-size=1200,630 \
+       --screenshot "$PWD/static/og.png" "file://$PWD/assets/og-card.html"
+
+     The text uses the Adwaita Sans font, as the site does. Without it a fallback font is used. -->
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: color-mix(in srgb, #2f7d4f 7%, #ffffff); color: #1d2420;
+    font-family: "Adwaita Sans", sans-serif; -webkit-font-smoothing: antialiased;
+  }
+  img { width: 200px; height: 200px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .18)); }
+  h1 { margin: 24px 0 0; font-size: 68px; font-weight: 800; letter-spacing: -.015em; line-height: 1.05; }
+  p { margin: 18px 0 0; font-size: 30px; color: #5b645f; }
+  .band { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: #2f7d4f; }
+</style>
+</head>
+<body>
+  <img src="../static/icon.svg" alt="">
+  <h1>Frisbeegolfkilpailut kartalla</h1>
+  <p>Suomen tulevat kisat · tiedot Disc Golf Metrixistä</p>
+  <div class="band"></div>
+</body>
+</html>
