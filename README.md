@@ -87,7 +87,9 @@ Repon asetukset ennen ensimmäistä ajoa:
    Ilman sitä työnkulku pysähtyy. Muuttujat eivät ole salaisuuksia, ja arvo voi näkyä julkisissa lokeissa:
    käytä vain yhteystietoa, jonka saa julkaista.
 3. **Settings → Pages → Source:** "GitHub Actions".
-4. Aja työnkulku kerran käsin (Actions → Publish site → Run workflow).
+4. Aja työnkulku ensimmäisen kerran käsin: Actions → Publish site → Run workflow, haaraksi `main` ja
+   valinta **first_run** päälle. Ilman tallennettua hakutilaa työnkulku ei muuten hae Metrixistä, koska se
+   ei tiedä, milloin edellinen pyyntö lähti. Ajastetut ajot jatkavat siitä.
 
 Huomioita:
 
@@ -97,6 +99,17 @@ Huomioita:
 - Kansio `data/` (kanta, ratarekisteri ja Nominatim-vastaukset) säilytetään ajojen välillä GitHubin
   välimuistissa. Siinä ei ole koodia eikä ei-julkisia kilpailuja; tämä on tärkeää, koska julkisen repon
   välimuistin voivat lukea muutkin työnkulut.
+- Kanta kertoo, milloin Metrixiin lähti edellinen pyyntö. Jos välimuistia ei saada palautettua (esimerkiksi
+  GitHub on poistanut sen), ajot pysähtyvät virheeseen "No fetch state" eivätkä hae mitään, ja aiempi sivu
+  jää näkyviin. Aja silloin työnkulku käsin first_run-valinnalla, kun viimeisimmästä ajosta, joka ei
+  pysähtynyt tähän virheeseen, on kulunut yli 3 tuntia (Actions-välilehti).
+- Työnkulku ajetaan vain `main`-haaralla. Välimuisti on haarakohtainen, joten muulla haaralla tehty haku
+  ei näkyisi `main`-haaran ajoille, ja Metrixiin voisi lähteä pyyntöjä alle 3 tunnin välein.
+- Jäljelle jäävä aukko: jos haku onnistuu mutta välimuistin tallennus epäonnistuu (tai koodin
+  vuototarkistus estää sen), seuraava ajo ei tiedä tästä pyynnöstä ja voi hakea jo tunnin päästä.
+- Kun kannan rakenne muuttuu (`SCHEMA_VERSION` kohdassa `app/db.py`), kilpailudata haetaan uudelleen,
+  mutta edellisen pyynnön aika säilyy. Siihen asti, kun uusi haku on sallittu (enintään 3 tuntia), ajot
+  päättyvät virheeseen, koska julkaistavaa dataa ei ole, ja aiempi sivu jää näkyviin.
 - GitHub poistaa ajastetut ajot käytöstä julkisessa repossa, jos repossa ei ole 60 päivään toimintaa.
   Ne saa takaisin päälle Actions-välilehdeltä.
 - Työnkulku asentaa vain haun tarvitsemat paketit (`uv sync --no-group server`), ei FastAPIa eikä uvicornia.

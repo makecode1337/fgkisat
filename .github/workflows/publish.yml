@@ -17,6 +17,14 @@ on:
     # re-enable under Actions.
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      # A run fetches only with the stored fetch state (data/ in the Actions cache), which holds
+      # the time of the last request to Metrix. Check this for the very first run only, or when
+      # that state is lost and the last request is known to be over 3 hours ago.
+      first_run:
+        description: "First run: fetch although no fetch state was restored (see README)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +42,15 @@ jobs:
       # Set it under Settings -> Secrets and variables -> Actions -> Variables.
       HTTP_USER_AGENT: ${{ vars.HTTP_USER_AGENT }}
     steps:
+      # The fetch state below is cached per branch: a run on another branch would not see the
+      # main branch's last request to Metrix, nor leave its own for the main branch.
+      - name: Require the main branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::This workflow runs on the main branch only"
+            exit 1
+          fi
+
       # Actions are pinned to commits; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,6 +104,18 @@ jobs:
           path: data
           key: metrix-data-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: metrix-data-
+
+      # Without the stored state the time of the last request is not known (the cache was lost,
+      # or this is the first run), and a fetch could come less than 3 hours after it. The run
+      # then stops, unless it was started by hand with first_run.
+      - name: Require the fetch state
+        env:
+          FIRST_RUN: ${{ inputs.first_run }}
+        run: |
+          if [ ! -f data/app.db ] && [ "$FIRST_RUN" != "true" ]; then
+            echo "::error::No fetch state (data/app.db) was restored. For the first run, start the workflow by hand with first_run checked (see README)."
+            exit 1
+          fi
 
       - name: Fetch competitions and build the site
         env:

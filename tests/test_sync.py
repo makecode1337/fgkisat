@@ -8,14 +8,14 @@ httpx.MockTransport; Nominatim is replaced by a lookup table.
 import json
 import logging
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 
-from app.db import SCHEMA_VERSION, connect, init_db, session
+from app.db import SCHEMA_VERSION, connect, init_db, last_successful_sync, session
 from app.export import assemble_site, build_export, write_json_atomic
 from app.geo import geocode
 from app.metrix import sync
@@ -562,8 +562,82 @@ def test_old_database_layout_is_replaced(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM competitions").fetchone()[0] == 0
     assert conn.execute("SELECT name FROM sqlite_master WHERE name='competition_divisions'").fetchone() is None
     assert conn.execute("SELECT COUNT(*) FROM drive_cache").fetchone()[0] == 1  # kept
-    # The old runs described data that is gone: no "successful sync" for an empty table.
-    assert conn.execute("SELECT COUNT(*) FROM sync_runs").fetchone()[0] == 0
+    # The old runs described data that is gone: no "successful sync" for an empty table. Only
+    # the time of the last request is carried over (see below).
+    assert [r["status"] for r in conn.execute("SELECT status FROM sync_runs")] == ["carried_over"]
+
+
+def old_database(path, runs, version=SCHEMA_VERSION - 1):
+    """A database of the previous layout version holding these (started_at, status,
+    requests_made) runs."""
+    init_db(path)
+    conn = connect(path)
+    conn.executemany("INSERT INTO sync_runs(started_at, status, requests_made) VALUES (?, ?, ?)", runs)
+    conn.execute(f"PRAGMA user_version = {version}")
+    conn.commit()
+    conn.close()
+
+
+def test_a_new_layout_keeps_the_time_of_the_last_request(tmp_path):
+    """Metrix allows one request in 3 hours: the interval holds across a layout change."""
+    p = tmp_path / "old.db"
+    old_database(p, [
+        ("2027-01-15T08:00:00+02:00", "ok", 1),
+        ("2027-01-15T09:00:00+02:00", "error", 1),  # failed after sending its request: counts
+        ("2027-01-15T10:00:00+02:00", "error", 0),  # failed before sending anything: does not
+    ])
+    init_db(p)
+    with session(p) as conn:
+        assert [dict(r) for r in conn.execute("SELECT started_at, status, requests_made FROM sync_runs")] == [
+            {"started_at": "2027-01-15T09:00:00+02:00", "status": "carried_over", "requests_made": 1}
+        ]
+        assert last_successful_sync(conn) is None  # nothing to publish until the next sync
+        at_11 = datetime(2027, 1, 15, 11, 0, tzinfo=HEL)
+        assert sync.seconds_until_request_allowed(conn, at_11, 3 * 3600) == 3600
+
+
+def test_a_database_without_runs_carries_nothing_over(tmp_path):
+    init_db(tmp_path / "new.db")
+    old_database(tmp_path / "old.db", [])
+    init_db(tmp_path / "old.db")
+    for name in ("new.db", "old.db"):
+        with session(tmp_path / name) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM sync_runs").fetchone()[0] == 0, name
+
+
+RUNS_TABLE = "CREATE TABLE sync_runs (id INTEGER PRIMARY KEY, started_at TEXT, status TEXT, requests_made INTEGER);"
+
+
+@pytest.mark.parametrize("script", [
+    RUNS_TABLE + "INSERT INTO sync_runs(started_at, status, requests_made) VALUES ('2027-01-15', 'ok', 1);",
+    RUNS_TABLE + "INSERT INTO sync_runs(started_at, status, requests_made) VALUES ('yesterday', 'ok', 1);",
+    RUNS_TABLE + "INSERT INTO sync_runs(started_at, status, requests_made) VALUES (NULL, 'ok', 1);",
+    "CREATE TABLE sync_runs (id INTEGER PRIMARY KEY, started TEXT); INSERT INTO sync_runs(started) VALUES ('x');",
+], ids=["no offset", "not a time", "null", "other layout"])
+def test_an_unreadable_last_request_time_counts_as_a_request_just_now(tmp_path, script):
+    """Rather than let a request go out at once, the next one waits a full interval."""
+    p = tmp_path / "old.db"
+    conn = sqlite3.connect(p)
+    conn.executescript(script)
+    conn.close()
+    before = datetime.now(UTC)
+    init_db(p)
+    with session(p) as conn:
+        (row,) = conn.execute("SELECT started_at, status FROM sync_runs").fetchall()
+    assert row["status"] == "carried_over"
+    assert before <= datetime.fromisoformat(row["started_at"]) <= datetime.now(UTC)
+
+
+def test_after_a_layout_change_the_next_request_waits_for_the_interval(env):
+    assert run(env, min_interval_s=None)["status"] == "ok"
+    with session(env.settings.db_path) as conn:
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION - 1}")
+    init_db(env.settings.db_path)  # as the next export does first
+    sent = len(env.metrix.api_requests())
+    assert run(env, now=NOW + timedelta(hours=1), min_interval_s=None)["status"] == "too_soon"
+    assert len(env.metrix.api_requests()) == sent
+    assert run(env, now=NOW + timedelta(hours=3), min_interval_s=None)["status"] == "ok"
+    assert len(env.metrix.api_requests()) == sent + 1
 
 
 def test_current_database_survives_init(tmp_path):

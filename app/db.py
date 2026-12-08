@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 # Version 1 held data read from Metrix's public pages; version 2 holds the competitions API.
@@ -48,7 +49,7 @@ CREATE TABLE IF NOT EXISTS sync_runs (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at    TEXT NOT NULL,
     finished_at   TEXT,
-    status        TEXT NOT NULL,           -- running | ok | error
+    status        TEXT NOT NULL,           -- running | ok | error | carried_over (init_db)
     requests_made INTEGER DEFAULT 0,
     competitions  INTEGER,
     without_coordinates INTEGER,           -- visible competitions without a known location
@@ -71,21 +72,50 @@ def init_db(db_path: Path) -> None:
     Competition rows are fetched again on every sync, so an old layout is simply dropped.
     Its sync history goes too: the old runs describe data that is no longer there, and
     an export must not present an empty table as the result of an old successful run.
-    The driving distance cache is kept.
+    Only the start of the last run that may have sent a request to Metrix is carried over,
+    as a run with status "carried_over", so the interval between requests holds across the
+    change. The driving distance cache is kept.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = connect(db_path)
     try:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
+        carried = None
         if version != SCHEMA_VERSION:
+            carried = _last_request_at(conn)
             conn.execute("DROP TABLE IF EXISTS competition_divisions")
             conn.execute("DROP TABLE IF EXISTS competitions")
             conn.execute("DROP TABLE IF EXISTS sync_runs")
         conn.executescript(SCHEMA)
+        if carried is not None:
+            conn.execute(
+                "INSERT INTO sync_runs(started_at, status, requests_made) VALUES (?, 'carried_over', 1)", (carried,)
+            )
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()
     finally:
         conn.close()
+
+
+def _last_request_at(conn: sqlite3.Connection) -> str | None:
+    """When the last run that may have sent a request to Metrix started, read from a database
+    whose layout is about to be replaced. None when it has no runs.
+
+    A time that cannot be read (another layout, no offset) counts as now: the next request
+    then waits a full interval rather than going out at once.
+    """
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_runs'").fetchone() is None:
+        return None
+    try:
+        row = last_request_run(conn)
+        if row is None:
+            return None
+        started = datetime.fromisoformat(row["started_at"])
+        if started.tzinfo is None:
+            raise ValueError("no UTC offset")
+        return started.isoformat()
+    except (sqlite3.Error, LookupError, TypeError, ValueError):
+        return datetime.now(UTC).isoformat()
 
 
 @contextmanager
