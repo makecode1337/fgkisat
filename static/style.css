@@ -294,7 +294,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; tex
 .vp-list li.active { background: color-mix(in srgb, var(--accent) 13%, var(--panel)); box-shadow: inset 6px 0 0 var(--c); }
 .vp-row-date { font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .vp-row-name { font-size: 15px; font-weight: 650; line-height: 1.3; }
-.vp-row-series { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vp-row-course, .vp-row-series { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vp-row-status { font-size: 12.5px; color: color-mix(in srgb, var(--c) 75%, var(--text)); }
 
 .vp-detail { overflow-y: auto; padding: 24px 28px 32px; }

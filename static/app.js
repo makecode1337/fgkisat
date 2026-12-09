@@ -325,34 +325,11 @@ const CLUSTER_RADIUS_PX = 48; // venues closer than this on screen share one mar
 const CLUSTER_MAX_ZOOM = 12; // from the next zoom level on every venue has its own marker
 const LABEL_MIN_ZOOM = 11; // course names are drawn under the markers from this zoom on
 
-// The course name shared by most competitions of a venue (layout suffix dropped).
-function venueName(items) {
-  const counts = new Map();
-  for (const c of items) {
-    const n = (c.course_name || "").split(" → ")[0].trim();
-    if (n) counts.set(n, (counts.get(n) || 0) + 1);
-  }
-  const best = [...counts].sort((a, b) => b[1] - a[1])[0];
-  return best ? best[0] : items[0].location_note || "Rata ei tiedossa";
-}
-
-// Competitions sharing coordinates form a venue.
+// A venue (the competitions sharing one marker) comes from static/venues.js; its status is
+// the best registration status among them.
 function buildVenues(items) {
-  const byKey = new Map();
-  for (const c of items) {
-    if (c.lat == null || c.lng == null) continue;
-    const key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
-    if (!byKey.has(key)) byKey.set(key, { key, lat: c.lat, lng: c.lng, items: [], suspicious: c.coords_suspicious });
-    byKey.get(key).items.push(c);
-  }
-  const venues = [...byKey.values()];
-  for (const v of venues) {
-    v.items.sort((a, b) => (a.date_start + (a.start_time || "")).localeCompare(b.date_start + (b.start_time || "")));
-    v.name = venueName(v.items);
-    v.status = groupStatus(v.items);
-    // Exact only when Metrix links the competition to a course with coordinates.
-    v.approx = v.items.some((c) => c.location_source && c.location_source !== "course_id");
-  }
+  const venues = Venues.buildVenues(items);
+  for (const v of venues) v.status = groupStatus(v.items);
   return venues;
 }
 
@@ -830,12 +807,14 @@ function panelDetailHtml(c) {
     </div>`;
 }
 
-function panelRowHtml(c, active) {
+// `course` names the competition's course when its venue has several.
+function panelRowHtml(c, active, course = "") {
   const { series, title } = nameParts(c);
   const when = isMultiDay(c) ? `${fmtDayShort(c.date_start)} – ${fmtDayShort(c.date_end)}` : `${fmtDayShort(c.date_start)}${hasTime(c) ? ` klo ${c.start_time}` : ""}`;
   return `<li data-id="${esc(c.id)}" data-st="${esc(c.registration_status)}" tabindex="0" class="${active ? "active" : ""}">
       <span class="vp-row-date">${esc(when)}</span>
       <span class="vp-row-name">${esc(title)}</span>
+      ${course ? `<span class="vp-row-course">Rata: ${esc(course)}</span>` : ""}
       ${series ? `<span class="vp-row-series">${esc(series)}</span>` : ""}
       <span class="vp-row-status">${esc(regLabel(c))}</span>
     </li>`;
@@ -848,6 +827,7 @@ function renderVenuePanel(venue) {
   const first = items[0];
   const sub = [nComps(items.length), distanceShort(first)].filter(Boolean);
   const many = items.length > 1;
+  const courseOf = (c) => (venue.courseCount > 1 ? Venues.courseLabel(c, venue.name) : "");
   panelEl.innerHTML = `
     <header class="vp-head">
       <div>
@@ -857,7 +837,7 @@ function renderVenuePanel(venue) {
       <button type="button" class="vp-close" data-close aria-label="Sulje" title="Sulje (Esc)">✕</button>
     </header>
     <div class="vp-body${many ? "" : " single"}">
-      ${many ? `<ol class="vp-list">${items.map((c) => panelRowHtml(c, c.id === sel.id)).join("")}</ol>` : ""}
+      ${many ? `<ol class="vp-list">${items.map((c) => panelRowHtml(c, c.id === sel.id, courseOf(c))).join("")}</ol>` : ""}
       <article class="vp-detail">${panelDetailHtml(sel)}</article>
     </div>`;
   panelEl.querySelector(".vp-list li.active")?.scrollIntoView({ block: "nearest" });

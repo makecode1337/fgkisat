@@ -32,6 +32,7 @@ Samasta koodista on kaksi versiota:
 | `app/main.py`, `app/api/` | Paikallisen version palvelin (FastAPI) |
 | `static/` | Käyttöliittymä: yksi HTML-sivu, vanilla JS, ei build-vaihetta |
 | `static/core.js` | Suodatus, sarjat ja linnuntie selaimessa (portti Python-koodista) |
+| `static/venues.js` | Kartan merkit: alle 100 metrin päässä toisistaan olevien ratojen kilpailut samaan merkkiin |
 | `static/store.js` | Vastaa selaimessa samoihin `/api/…`-kutsuihin kuin palvelin |
 | `static/vendor/leaflet/` | Karttakirjasto Leaflet 1.9.4 muuttamattomana (npm-paketin `dist/`) |
 | `.github/workflows/publish.yml` | Ajastettu haku ja julkaisu GitHub Pagesiin |
@@ -252,6 +253,9 @@ kerrotaan listan yläpuolella.
   yhdistetään yhdeksi merkiksi (kaksi koria päällekkäin), jonka luku on kilpailujen yhteismäärä. Hiiren vieminen
   merkin päälle listaa radat, ja klikkaus lähentää ryhmään. Zoomitasosta 13 alkaen jokaisella radalla on oma
   merkkinsä.
+- **Lähekkäiset radat.** Alle 100 metrin päässä toisistaan olevat radat, kuten saman puiston eri layoutit, ovat
+  aina samassa merkissä, koska erilliset merkit olisivat päällekkäin lähes suurimpaan zoomiin asti. Merkki on
+  sen radan kohdalla, jolla on eniten kilpailuja, ja infoikkunan listassa näkyy jokaisen kilpailun oma rata.
 - **Radan nimi** näkyy korin alla zoomitasosta 11 alkaen.
 - **Likimääräinen sijainti** (katkoviiva) tarkoittaa, että sijainti on päätelty radan nimestä eikä Metrixin
   ratatunnisteesta.

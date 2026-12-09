@@ -1,0 +1,69 @@
+/* Map venues: the competitions that share one marker on the map.
+ * No DOM access, so the same file runs in the browser and in Node tests (tests/js/venues.test.js).
+ *
+ * Metrix often lists the layouts of one park as separate courses a few dozen metres apart:
+ * Puolarmaari's winter and LED courses are 24 m apart. Markers that close overlap until the map
+ * is zoomed in almost all the way, so courses under MERGE_WITHIN_KM apart share one venue.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./core.js"));
+  else root.Venues = factory(root.Core);
+})(typeof self !== "undefined" ? self : this, function (Core) {
+  "use strict";
+
+  const MERGE_WITHIN_KM = 0.1;
+  const LAYOUT_SEP = " → "; // Metrix course names read "Park → Layout"
+
+  const parkName = (c) => (c.course_name || "").split(LAYOUT_SEP)[0].trim();
+  const byStart = (a, b) => (a.date_start + (a.start_time || "")).localeCompare(b.date_start + (b.start_time || ""));
+
+  // The park name shared by most competitions of a venue.
+  function venueName(items) {
+    const counts = new Map();
+    for (const c of items) {
+      const n = parkName(c);
+      if (n) counts.set(n, (counts.get(n) || 0) + 1);
+    }
+    const best = [...counts].sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0] : items[0].location_note || "Rata ei tiedossa";
+  }
+
+  // Competitions sharing coordinates form a spot. A spot under MERGE_WITHIN_KM from a busier
+  // spot joins its venue. A venue keeps the key and position of its busiest spot: Metrix's own
+  // coordinates, never a computed midpoint.
+  function buildVenues(items) {
+    const spots = new Map();
+    for (const c of items) {
+      if (c.lat == null || c.lng == null) continue;
+      const key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
+      if (!spots.has(key)) spots.set(key, { key, lat: c.lat, lng: c.lng, items: [] });
+      spots.get(key).items.push(c);
+    }
+    const busiestFirst = [...spots.values()].sort((a, b) => b.items.length - a.items.length || a.key.localeCompare(b.key));
+    const venues = [];
+    for (const s of busiestFirst) {
+      const near = venues.find((v) => Core.haversineKm(v, s) < MERGE_WITHIN_KM);
+      if (near) near.items.push(...s.items);
+      else venues.push({ key: s.key, lat: s.lat, lng: s.lng, items: [...s.items] });
+    }
+    for (const v of venues) {
+      v.items.sort(byStart);
+      v.name = venueName(v.items);
+      v.courseCount = new Set(v.items.map((c) => c.course_name || "")).size;
+      v.suspicious = v.items.some((c) => c.coords_suspicious);
+      // Exact only when Metrix links the competition to a course with coordinates.
+      v.approx = v.items.some((c) => c.location_source && c.location_source !== "course_id");
+    }
+    return venues;
+  }
+
+  // What a panel row says about its course: the layout when the park is the venue's own,
+  // otherwise the whole course name.
+  function courseLabel(c, venueName) {
+    const name = c.course_name || "";
+    const i = name.indexOf(LAYOUT_SEP);
+    return i >= 0 && name.slice(0, i).trim() === venueName ? name.slice(i + LAYOUT_SEP.length) : name;
+  }
+
+  return { buildVenues: buildVenues, courseLabel: courseLabel, MERGE_WITHIN_KM: MERGE_WITHIN_KM };
+});
