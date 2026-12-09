@@ -23,7 +23,7 @@ HTML_IDS = set(re.findall(r'\bid="([^"]+)"', HTML))
 OWN_FILES = [p for p in STATIC.rglob("*") if p.is_file() and "vendor" not in p.parts]
 
 # Elements without an end tag.
-VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+VOID_ELEMENTS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
 class PageOutline(HTMLParser):
@@ -38,16 +38,16 @@ class PageOutline(HTMLParser):
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
+        attributes = dict(attrs)
         if tag == "a":
-            self.links.append((a.get("href"), list(self.open)))
+            self.links.append((attributes.get("href"), list(self.open)))
         if tag == "h1":
             self._heading = ([], list(self.open))
-        if tag not in VOID:
-            self.open.append((tag, set((a.get("class") or "").split())))
+        if tag not in VOID_ELEMENTS:
+            self.open.append((tag, set((attributes.get("class") or "").split())))
 
     def handle_endtag(self, tag):
-        if tag in VOID or tag not in (t for t, _ in self.open):
+        if tag in VOID_ELEMENTS or tag not in (t for t, _ in self.open):
             return
         while self.open.pop()[0] != tag:
             pass
@@ -153,7 +153,8 @@ def test_disc_golf_metrix_is_credited_with_a_link_on_the_main_view():
 
 def test_the_map_credits_disc_golf_metrix_in_both_versions():
     # A text check: it sees a version condition only on the same line as the credit.
-    credits = [line for line in APP.splitlines() if "ttribution" in line and "https://discgolfmetrix.com" in line]
+    credits = [line for line in APP.splitlines()
+               if "attribution" in line.lower() and "https://discgolfmetrix.com" in line]
     assert credits
     assert not [line for line in credits if "STATIC_SITE" in line]
 
