@@ -38,7 +38,26 @@ test("competitions on courses under 100 m apart share one venue at the busier co
   assert.equal(v.name, "Puolarmaarin frisbeegolfrata");
   assert.deepEqual([v.lat, v.lng], [PUOLARMAARI_WINTER.lat, PUOLARMAARI_WINTER.lng]);
   assert.deepEqual(v.items.map((c) => c.date_start), ["2026-12-13", "2026-12-20", "2026-12-27"]);
-  assert.equal(v.courseCount, 2);
+  assert.equal(v.courses.length, 2);
+});
+
+test("a venue lists its courses busiest first, each with its label, count and colour slot", () => {
+  const winter = "Puolarmaarin frisbeegolfrata → Puolarmaarin frisbeegolfrata talvi";
+  const led = "Puolarmaarin frisbeegolfrata → Puolarmaarin LED-rata";
+  const ledComp = comp(PUOLARMAARI_LED, led, "2026-12-20");
+  const [v] = Venues.buildVenues([
+    ledComp,
+    comp(PUOLARMAARI_WINTER, winter, "2026-12-13"),
+    comp(PUOLARMAARI_WINTER, winter, "2026-12-27"),
+  ]);
+  assert.deepEqual(
+    v.courses.map((k) => [k.label, k.count, k.slot]),
+    [
+      ["Puolarmaarin frisbeegolfrata talvi", 2, 0],
+      ["Puolarmaarin LED-rata", 1, 1],
+    ],
+  );
+  assert.equal(Venues.courseOf(v, ledComp).slot, 1);
 });
 
 test("courses under 100 m apart share a venue whatever their names, named after the busiest", () => {
@@ -55,7 +74,7 @@ test("courses under 100 m apart share a venue whatever their names, named after 
   assert.equal(venues.length, 1);
   assert.equal(venues[0].name, "KIPPIS Am DiscGolfPark");
   assert.equal(venues[0].items.length, 4);
-  assert.equal(venues[0].courseCount, 4);
+  assert.equal(venues[0].courses.length, 4);
 });
 
 test("courses 150 m apart keep their own venues", () => {
@@ -71,11 +90,17 @@ test("a competition without coordinates gets no venue", () => {
   assert.deepEqual(Venues.buildVenues([comp({ lat: null, lng: null }, "Rata → Reitti", "2026-12-13")]), []);
 });
 
-test("a panel row names its course: the layout when the park is the venue's, otherwise the whole name", () => {
-  const venue = "KIPPIS Am DiscGolfPark";
-  assert.equal(Venues.courseLabel({ course_name: "KIPPIS Am DiscGolfPark → Long (2026)" }, venue), "Long (2026)");
-  assert.equal(
-    Venues.courseLabel({ course_name: "KIPPIS Pro DiscGolfPark → Long (2026)" }, venue),
-    "KIPPIS Pro DiscGolfPark → Long (2026)",
+test("a course goes by its layout when its park is the venue's, otherwise by its whole name", () => {
+  const am = { lat: 61.21200794594201, lng: 26.051782183349133 };
+  const pro = { lat: 61.212213159569885, lng: 26.05180263519287 };
+  const [v] = Venues.buildVenues([
+    comp(am, "KIPPIS Am DiscGolfPark → Short (2026)", "2027-05-01"),
+    comp(am, "KIPPIS Am DiscGolfPark → Short (2026)", "2027-05-08"),
+    comp(pro, "KIPPIS Pro DiscGolfPark → Long (2026)", "2027-05-02"),
+  ]);
+  assert.equal(v.name, "KIPPIS Am DiscGolfPark");
+  assert.deepEqual(
+    v.courses.map((k) => k.label),
+    ["Short (2026)", "KIPPIS Pro DiscGolfPark → Long (2026)"],
   );
 });

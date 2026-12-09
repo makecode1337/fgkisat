@@ -49,7 +49,7 @@
     for (const v of venues) {
       v.items.sort(byStart);
       v.name = venueName(v.items);
-      v.courseCount = new Set(v.items.map((c) => c.course_name || "")).size;
+      v.courses = courseList(v.items, v.name);
       v.suspicious = v.items.some((c) => c.coords_suspicious);
       // Exact only when Metrix links the competition to a course with coordinates.
       v.approx = v.items.some((c) => c.location_source && c.location_source !== "course_id");
@@ -57,13 +57,27 @@
     return venues;
   }
 
-  // What a panel row says about its course: the layout when the park is the venue's own,
-  // otherwise the whole course name.
+  // A course goes by its layout when its park is the venue's own, otherwise by its whole name.
   function courseLabel(c, venueName) {
     const name = c.course_name || "";
     const i = name.indexOf(LAYOUT_SEP);
     return i >= 0 && name.slice(0, i).trim() === venueName ? name.slice(i + LAYOUT_SEP.length) : name;
   }
 
-  return { buildVenues: buildVenues, courseLabel: courseLabel, MERGE_WITHIN_KM: MERGE_WITHIN_KM };
+  // The venue's courses, busiest first. `slot` numbers them for the colours that tell them apart.
+  function courseList(items, venueName) {
+    const byName = new Map();
+    for (const c of items) {
+      const name = c.course_name || "";
+      if (!byName.has(name)) byName.set(name, { name, label: courseLabel(c, venueName), count: 0 });
+      byName.get(name).count++;
+    }
+    const courses = [...byName.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "fi"));
+    courses.forEach((k, i) => (k.slot = i));
+    return courses;
+  }
+
+  const courseOf = (venue, c) => venue.courses.find((k) => k.name === (c.course_name || ""));
+
+  return { buildVenues: buildVenues, courseOf: courseOf, MERGE_WITHIN_KM: MERGE_WITHIN_KM };
 });

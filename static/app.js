@@ -416,8 +416,10 @@ function venueMarker(v, zoom) {
   const selected = v.key === state.panel?.key;
   const icon = markerIcon({ status: v.status, approx: v.approx, count: v.items.length, label: v.name, selected });
   const m = L.marker([v.lat, v.lng], { icon, riseOnHover: true, zIndexOffset: selected ? 1000 : 0 });
-  // The name is already on the map once labels are shown.
-  if (zoom < LABEL_MIN_ZOOM) m.bindTooltip(`<b>${esc(v.name)}</b> · ${nComps(v.items.length)}`, TIP_OPTS);
+  // The name is already on the map once labels are shown, but not that the venue has several courses.
+  const several = v.courses.length > 1;
+  if (zoom < LABEL_MIN_ZOOM || several)
+    m.bindTooltip(`<b>${esc(v.name)}</b> · ${several ? `${nCourses(v.courses.length)} · ` : ""}${nComps(v.items.length)}`, TIP_OPTS);
   m.on("click", () => openVenue(v));
   return m;
 }
@@ -807,14 +809,22 @@ function panelDetailHtml(c) {
     </div>`;
 }
 
-// `course` names the competition's course when its venue has several.
-function panelRowHtml(c, active, course = "") {
+// A course of a venue with several, in its own colour. style.css has COURSE_COLOURS of them (.crs).
+const COURSE_COLOURS = 6;
+function courseChipHtml(k, count) {
+  return `<span class="crs" data-slot="${k.slot % COURSE_COLOURS}" title="${esc(k.name)}"><span class="crs-name">${esc(k.label)}</span>${
+    count ? `<b>${count}</b>` : ""
+  }</span>`;
+}
+
+// `course` is the competition's course when its venue has several.
+function panelRowHtml(c, active, course = null) {
   const { series, title } = nameParts(c);
   const when = isMultiDay(c) ? `${fmtDayShort(c.date_start)} – ${fmtDayShort(c.date_end)}` : `${fmtDayShort(c.date_start)}${hasTime(c) ? ` klo ${c.start_time}` : ""}`;
   return `<li data-id="${esc(c.id)}" data-st="${esc(c.registration_status)}" tabindex="0" class="${active ? "active" : ""}">
       <span class="vp-row-date">${esc(when)}</span>
       <span class="vp-row-name">${esc(title)}</span>
-      ${course ? `<span class="vp-row-course">Rata: ${esc(course)}</span>` : ""}
+      ${course ? courseChipHtml(course) : ""}
       ${series ? `<span class="vp-row-series">${esc(series)}</span>` : ""}
       <span class="vp-row-status">${esc(regLabel(c))}</span>
     </li>`;
@@ -825,14 +835,16 @@ function renderVenuePanel(venue) {
   const sel = items.find((c) => c.id === state.panel.selectedId) || items[0];
   state.panel.selectedId = sel.id;
   const first = items[0];
-  const sub = [nComps(items.length), distanceShort(first)].filter(Boolean);
+  const courses = venue.courses.length > 1 ? venue.courses : [];
+  const sub = [nComps(items.length), courses.length ? nCourses(courses.length) : "", distanceShort(first)].filter(Boolean);
   const many = items.length > 1;
-  const courseOf = (c) => (venue.courseCount > 1 ? Venues.courseLabel(c, venue.name) : "");
+  const courseOf = (c) => (courses.length ? Venues.courseOf(venue, c) : null);
   panelEl.innerHTML = `
     <header class="vp-head">
       <div>
         <h2>${esc(venue.name)}</h2>
         <p class="vp-sub">${sub.map(esc).join(" · ")}${venue.approx ? ' · <span title="Sijainti päätelty radan nimestä">likimääräinen sijainti</span>' : ""}</p>
+        ${courses.length ? `<ul class="vp-courses">${courses.map((k) => `<li>${courseChipHtml(k, k.count)}</li>`).join("")}</ul>` : ""}
       </div>
       <button type="button" class="vp-close" data-close aria-label="Sulje" title="Sulje (Esc)">✕</button>
     </header>

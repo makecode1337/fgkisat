@@ -255,7 +255,8 @@ kerrotaan listan yläpuolella.
   merkkinsä.
 - **Lähekkäiset radat.** Alle 100 metrin päässä toisistaan olevat radat, kuten saman puiston eri layoutit, ovat
   aina samassa merkissä, koska erilliset merkit olisivat päällekkäin lähes suurimpaan zoomiin asti. Merkki on
-  sen radan kohdalla, jolla on eniten kilpailuja, ja infoikkunan listassa näkyy jokaisen kilpailun oma rata.
+  sen radan kohdalla, jolla on eniten kilpailuja. Merkin vihjeteksti kertoo ratojen määrän, infoikkunan otsikko
+  luettelee radat kukin omalla värillään, ja listassa jokaisen kilpailun rata näkyy samalla värillä.
 - **Radan nimi** näkyy korin alla zoomitasosta 11 alkaen.
 - **Likimääräinen sijainti** (katkoviiva) tarkoittaa, että sijainti on päätelty radan nimestä eikä Metrixin
   ratatunnisteesta.
