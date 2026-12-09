@@ -104,3 +104,54 @@ test("a course goes by its layout when its park is the venue's, otherwise by its
     ["Short (2026)", "KIPPIS Pro DiscGolfPark → Long (2026)"],
   );
 });
+
+// A filter change rebuilds the venues; an open venue panel follows its competitions.
+const WINTER = "Puolarmaarin frisbeegolfrata → Puolarmaarin frisbeegolfrata talvi";
+const LED = "Puolarmaarin frisbeegolfrata → Puolarmaarin LED-rata";
+
+test("an open venue is followed by its selected competition when its busiest course changes", () => {
+  const w1 = comp(PUOLARMAARI_WINTER, WINTER, "2026-12-13");
+  const w2 = comp(PUOLARMAARI_WINTER, WINTER, "2026-12-27");
+  const w3 = comp(PUOLARMAARI_WINTER, WINTER, "2027-01-03");
+  const l1 = comp(PUOLARMAARI_LED, LED, "2026-12-20");
+  const l2 = comp(PUOLARMAARI_LED, LED, "2027-01-10");
+  const [open] = Venues.buildVenues([w1, w2, w3, l1, l2]);
+  // A date filter leaves the LED course the busier one, so the venue's key changes.
+  const after = Venues.buildVenues([w1, l1, l2]);
+  assert.deepEqual([open.key, after[0].key], ["60.1764,24.6981", "60.1766,24.6978"]);
+  assert.equal(Venues.stillShowing(after, open.items.map((c) => c.id), l1.id), after[0]);
+});
+
+test("with its selected competition filtered out, an open venue is followed by its other competitions", () => {
+  const w1 = comp(PUOLARMAARI_WINTER, WINTER, "2026-12-13");
+  const w2 = comp(PUOLARMAARI_WINTER, WINTER, "2026-12-27");
+  const l1 = comp(PUOLARMAARI_LED, LED, "2026-12-20");
+  const [open] = Venues.buildVenues([w1, w2, l1]);
+  const after = Venues.buildVenues([w1, l1]);
+  assert.equal(Venues.stillShowing(after, open.items.map((c) => c.id), w2.id), after[0]);
+});
+
+test("when an open venue splits in two, it is followed by its selected competition", () => {
+  // Three spots in a row, 80 m apart: the middle one holds both ends while it is the busiest.
+  const x = { lat: 60.2, lng: 24.7 };
+  const y = { lat: 60.20072, lng: 24.7 }; // 80 m north of x
+  const z = { lat: 60.20144, lng: 24.7 }; // 80 m north of y, 160 m from x
+  const y1 = comp(y, "Rata → Y", "2026-12-13");
+  const y2 = comp(y, "Rata → Y", "2026-12-14");
+  const y3 = comp(y, "Rata → Y", "2026-12-15");
+  const x1 = comp(x, "Rata → X", "2026-12-16");
+  const x2 = comp(x, "Rata → X", "2026-12-17");
+  const z1 = comp(z, "Rata → Z", "2026-12-18");
+  const before = Venues.buildVenues([y1, y2, y3, x1, x2, z1]);
+  const after = Venues.buildVenues([y1, x1, x2, z1]);
+  assert.deepEqual([before.length, after.map((v) => v.items.length)], [1, [3, 1]]);
+  assert.equal(Venues.stillShowing(after, before[0].items.map((c) => c.id), z1.id), after[1]);
+});
+
+test("an open venue none of whose competitions is shown any more is not followed", () => {
+  const w1 = comp(PUOLARMAARI_WINTER, WINTER, "2026-12-13");
+  const elsewhere = comp({ lat: 61.5, lng: 23.8 }, "Toinen rata → Pääreitti", "2026-12-14");
+  const [open] = Venues.buildVenues([w1]);
+  const after = Venues.buildVenues([elsewhere]);
+  assert.equal(Venues.stillShowing(after, open.items.map((c) => c.id), w1.id), null);
+});

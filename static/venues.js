@@ -79,5 +79,18 @@
 
   const courseOf = (venue, c) => venue.courses.find((k) => k.name === (c.course_name || ""));
 
-  return { buildVenues: buildVenues, courseOf: courseOf, MERGE_WITHIN_KM: MERGE_WITHIN_KM };
+  // A filter change rebuilds the venues, and a venue's key can change with it, as the key follows
+  // the busiest course. So an open venue panel follows its competitions instead: to the venue
+  // that now has its selected competition, or else the first one with any of its competitions.
+  // null when none of them is shown any more.
+  function stillShowing(venues, ids, selectedId) {
+    const had = new Set(ids);
+    return (
+      venues.find((v) => v.items.some((c) => c.id === selectedId)) ||
+      venues.find((v) => v.items.some((c) => had.has(c.id))) ||
+      null
+    );
+  }
+
+  return { buildVenues: buildVenues, courseOf: courseOf, stillShowing: stillShowing, MERGE_WITHIN_KM: MERGE_WITHIN_KM };
 });

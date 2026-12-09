@@ -467,14 +467,16 @@ function render(data) {
   state.distanceKind = data.distance_kind;
   updateKmLabel();
   clearRoute();
+  const open = state.panel ? state.venues.find((x) => x.key === state.panel.key) : null;
   state.venues = buildVenues(data.items);
   state.venueOf.clear();
   for (const v of state.venues) for (const c of v.items) state.venueOf.set(c.id, v);
 
-  // Keep the venue panel open across reloads while its venue is still in the results.
+  // Keep the venue panel open across reloads while any of its competitions is still in the results.
   if (state.panel) {
-    const v = state.venues.find((x) => x.key === state.panel.key);
+    const v = open && Venues.stillShowing(state.venues, open.items.map((c) => c.id), state.panel.selectedId);
     if (v) {
+      state.panel.key = v.key;
       renderVenuePanel(v);
       showRoute(v.items[0].id);
     } else closeVenuePanel();
