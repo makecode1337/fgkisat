@@ -177,3 +177,12 @@ def test_the_link_preview_image_is_a_small_1200_by_630_png():
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     assert struct.unpack(">II", data[16:24]) == (1200, 630)  # width and height from the IHDR chunk
     assert len(data) < 1_000_000
+
+
+def test_a_shared_link_gets_the_site_address_and_the_preview_image():
+    # Chat apps and social media fetch the preview image only from a full address.
+    assert meta("property", "og:url") == "https://frisbeegolfkisat.fi/"
+    assert meta("property", "og:image") == "https://frisbeegolfkisat.fi/og.png"
+    assert meta("property", "og:image:width") == "1200"
+    assert meta("property", "og:image:height") == "630"
+    assert meta("property", "og:image:alt")
