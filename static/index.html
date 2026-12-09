@@ -55,16 +55,7 @@
 
       <details class="fsec" data-key="dates" open>
         <summary>Ajankohta <span class="active-dot" title="Suodatin käytössä"></span></summary>
-        <div class="presets" id="date-presets">
-          <button type="button" data-preset="next7">7 päivää</button>
-          <button type="button" data-preset="thisWeekend">Tämä viikonloppu</button>
-          <button type="button" data-preset="nextWeekend">Ensi viikonloppu</button>
-          <button type="button" data-preset="thisMonth">Tämä kuukausi</button>
-          <button type="button" data-preset="nextMonth">Ensi kuukausi</button>
-          <button type="button" data-preset="nextMonthWeekends">Ensi kuun viikonloput</button>
-          <button type="button" data-preset="next3m">3 kuukautta</button>
-          <button type="button" data-preset="all">Kaikki</button>
-        </div>
+        <label>Aikaväli <select id="f-date-preset"><option value="all">Kaikki</option></select></label>
         <label>Alkupäivä <input id="f-date-from" type="date"></label>
         <label>Loppupäivä <input id="f-date-to" type="date"></label>
         <label class="check"><input id="f-weekends" type="checkbox"> Vain viikonloput</label>
@@ -190,6 +181,7 @@
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="core.js"></script>
   <script src="venues.js"></script>
+  <script src="date-presets.js"></script>
   <script src="store.js"></script>
   <script src="app.js"></script>
 </body>

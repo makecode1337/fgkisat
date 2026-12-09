@@ -33,6 +33,7 @@ Samasta koodista on kaksi versiota:
 | `static/` | Käyttöliittymä: yksi HTML-sivu, vanilla JS, ei build-vaihetta |
 | `static/core.js` | Suodatus, sarjat ja linnuntie selaimessa (portti Python-koodista) |
 | `static/venues.js` | Kartan merkit: alle 100 metrin päässä toisistaan olevien ratojen kilpailut samaan merkkiin |
+| `static/date-presets.js` | Ajankohta-valikon valmiit aikavälit ja niiden nimet |
 | `static/store.js` | Vastaa selaimessa samoihin `/api/…`-kutsuihin kuin palvelin |
 | `static/vendor/leaflet/` | Karttakirjasto Leaflet 1.9.4 muuttamattomana (npm-paketin `dist/`) |
 | `.github/workflows/publish.yml` | Ajastettu haku ja julkaisu GitHub Pagesiin |
@@ -236,9 +237,11 @@ asenna mitään muuta projektikansion ulkopuolelle kuin uv:n yhteisen pakettivä
 ### Suodattimet
 
 Vasemman paneelin jokaisen osion voi avata tai sulkea, ja tila muistetaan selaimessa. Suljetun osion otsikossa
-näkyy piste, jos sen suodatin on käytössä. Ajankohta-osiossa on pikavalinnat (7 pv, tämä ja ensi viikonloppu,
-tämä ja ensi kuu, ensi kuun viikonloput, 3 kk, koko jakso) sekä rajaus "Vain viikonloput". Päivärajaus koskee
-kisan alkamispäivää. Viikonloppurajaus näyttää kisat, joiden jokin päivä osuu lauantaille tai sunnuntaille.
+näkyy piste, jos sen suodatin on käytössä. Ajankohta-osion Aikaväli-valikossa on valmiit aikavälit lyhyimmästä
+pisimpään, nimettyinä päivämäärien ja kuukausien mukaan (esimerkiksi 9.12. katsottuna "Viikonloppu 12.–13.12.",
+"Viikonloppu 19.–20.12.", "Seuraavat 7 päivää", "Joulukuu", "Tammikuu", "Tammikuun viikonloput", "Seuraavat 3
+kuukautta" ja "Kaikki"). Oletus on "Kaikki". Jos päivät valitaan itse, valikossa lukee "Oma aikaväli". Osiossa on
+myös rajaus "Vain viikonloput". Päivärajaus koskee kisan alkamispäivää. Viikonloppurajaus näyttää kisat, joiden jokin päivä osuu lauantaille tai sunnuntaille.
 Arkipyhiä ei huomioida.
 
 Muut suodattimet: enimmäisetäisyys (kun oma sijainti on asetettu), ilmoittautumisen tila (auki tai suljettu)

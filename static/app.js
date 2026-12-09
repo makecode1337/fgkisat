@@ -985,47 +985,40 @@ $("#refresh-btn").addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------- date presets
-const isoLocal = Core.isoDay;
-const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const datePresetEl = $("#f-date-preset");
+let datePresetsShown = ""; // the presets the menu was last built from
 
-function presetRange(name) {
+// Today's presets (static/date-presets.js); "Kaikki" covers the fetched window.
+function datePresets() {
   const t = new Date();
   const today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
-  const dow = today.getDay(); // 0 = Sunday, 6 = Saturday
-  // Upcoming (or current) weekend: Saturday..Sunday, starting today if already the weekend.
-  const sat = dow === 0 ? addDays(today, -1) : addDays(today, 6 - dow);
-  const thisWkFrom = dow === 0 || dow === 6 ? today : sat;
-  const firstNext = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-  const lastNext = new Date(today.getFullYear(), today.getMonth() + 2, 0);
-  const win = state.window || { from: isoLocal(today), to: isoLocal(addDays(today, 183)) };
-  switch (name) {
-    case "next7": return [isoLocal(today), isoLocal(addDays(today, 6)), false];
-    case "thisWeekend": return [isoLocal(thisWkFrom), isoLocal(addDays(sat, 1)), false];
-    case "nextWeekend": return [isoLocal(addDays(sat, 7)), isoLocal(addDays(sat, 8)), false];
-    case "thisMonth": return [isoLocal(today), isoLocal(new Date(today.getFullYear(), today.getMonth() + 1, 0)), false];
-    case "nextMonth": return [isoLocal(firstNext), isoLocal(lastNext), false];
-    case "nextMonthWeekends": return [isoLocal(firstNext), isoLocal(lastNext), true];
-    case "next3m": return [isoLocal(today), isoLocal(new Date(today.getFullYear(), today.getMonth() + 3, today.getDate())), false];
-    case "all": return [win.from, win.to, false];
+  const fallback = { from: Core.isoDay(today), to: Core.isoDay(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 183)) };
+  return DatePresets.list(today, state.window || fallback);
+}
+
+// The menu shows the preset the date fields match, or "Oma aikaväli". Its labels follow the day.
+function syncDatePreset() {
+  const presets = datePresets();
+  const shown = JSON.stringify(presets);
+  if (shown !== datePresetsShown) {
+    datePresetEl.innerHTML =
+      presets.map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join("") +
+      '<option value="custom" disabled hidden>Oma aikaväli</option>';
+    datePresetsShown = shown;
   }
-  return null;
+  const from = $("#f-date-from").value;
+  const to = $("#f-date-to").value;
+  const weekends = $("#f-weekends").checked;
+  const match = presets.find((p) => p.from === from && p.to === to && p.weekends === weekends);
+  datePresetEl.value = match ? match.id : "custom";
 }
 
-function highlightPreset() {
-  const cur = [$("#f-date-from").value, $("#f-date-to").value, $("#f-weekends").checked];
-  document.querySelectorAll("#date-presets button").forEach((b) => {
-    const r = presetRange(b.dataset.preset);
-    b.classList.toggle("active", !!r && r[0] === cur[0] && r[1] === cur[1] && r[2] === cur[2]);
-  });
-}
-
-$("#date-presets").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-preset]");
-  if (!b) return;
-  const [from, to, weekends] = presetRange(b.dataset.preset);
-  $("#f-date-from").value = from;
-  $("#f-date-to").value = to;
-  $("#f-weekends").checked = weekends;
+datePresetEl.addEventListener("change", () => {
+  const p = datePresets().find((x) => x.id === datePresetEl.value);
+  if (!p) return;
+  $("#f-date-from").value = p.from;
+  $("#f-date-to").value = p.to;
+  $("#f-weekends").checked = p.weekends;
   loadCompetitions();
 });
 
@@ -1065,7 +1058,7 @@ function updateFilterIndicators() {
     duration: !!($("#f-min-days").value || $("#f-max-days").value),
   };
   document.querySelectorAll("details.fsec").forEach((d) => d.classList.toggle("is-active", !!active[d.dataset.key]));
-  highlightPreset();
+  syncDatePreset();
 }
 
 // ---------------------------------------------------------------- init

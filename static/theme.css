@@ -71,13 +71,16 @@ html[data-theme="disc"] .active-dot { width: 6px; height: 6px; margin-left: 2px;
 html[data-theme="disc"] .filters input[type=date],
 html[data-theme="disc"] .filters input[type=search],
 html[data-theme="disc"] .filters input[type=number],
+html[data-theme="disc"] .filters select,
 html[data-theme="disc"] #list-search {
   border: 1px solid transparent; border-radius: 8px; background: var(--field);
   padding: 7px 10px; font-size: 13.5px; transition: background .12s, border-color .12s;
 }
 html[data-theme="disc"] .filters input:hover,
+html[data-theme="disc"] .filters select:hover,
 html[data-theme="disc"] #list-search:hover { background: var(--field-hover); }
 html[data-theme="disc"] .filters input:focus-visible,
+html[data-theme="disc"] .filters select:focus-visible,
 html[data-theme="disc"] #list-search:focus-visible { outline: none; border-color: var(--accent); background: var(--panel); }
 html[data-theme="disc"] .filters label { font-size: 12px; color: var(--muted); margin: 6px 0; }
 html[data-theme="disc"] .filters label.check { font-size: 13.5px; color: var(--text); margin: 8px 0 4px; }
@@ -93,8 +96,6 @@ html[data-theme="disc"] .filters button:not(.link):not(#refresh-btn) {
 }
 html[data-theme="disc"] .filters button:not(.link):not(#refresh-btn):hover { background: var(--field-hover); }
 html[data-theme="disc"] .filters button.active { background: var(--accent) !important; color: var(--accent-text); }
-html[data-theme="disc"] .presets { gap: 5px; margin-bottom: 10px; }
-html[data-theme="disc"] .presets button { border-radius: 999px !important; padding: 4px 10px !important; font-size: 12px !important; }
 
 /* Radio groups as segmented controls. */
 html[data-theme="disc"] .seg {
