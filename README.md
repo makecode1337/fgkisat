@@ -1,5 +1,7 @@
 # Frisbeegolfkilpailut kartalla
 
+**Sivu: [frisbeegolfkisat.fi](https://frisbeegolfkisat.fi/)**
+
 Näyttää Suomen tulevat frisbeegolfkilpailut [Disc Golf Metrixistä](https://discgolfmetrix.com) kartalla ja
 listana. Kilpailuja voi suodattaa ajankohdan, etäisyyden, ilmoittautumisen tilan ja keston mukaan, ja sarjat
 ja viikkokisat näkee omilla välilehdillään. Ilmoittautuminen tehdään aina Metrixissä: jokaisessa kilpailussa on
