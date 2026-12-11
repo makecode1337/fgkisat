@@ -130,6 +130,37 @@ test("a course goes by its layout when its park is the venue's, otherwise by its
   );
 });
 
+test("a competition whose course Metrix does not name is on an unknown course, not on one of its own", () => {
+  const winter = "Puolarmaarin frisbeegolfrata → Puolarmaarin frisbeegolfrata talvi";
+  const [v] = Venues.buildVenues([
+    comp(PUOLARMAARI_WINTER, winter, "2026-12-13"),
+    comp(PUOLARMAARI_WINTER, winter, "2026-12-20"),
+    comp(PUOLARMAARI_LED, "", "2026-12-27"),
+  ]);
+  assert.deepEqual(
+    v.courses.map((k) => [k.label, k.count]),
+    [
+      ["Puolarmaarin frisbeegolfrata talvi", 2],
+      ["Rata ei tiedossa", 1],
+    ],
+  );
+  assert.equal(v.courseCount, 1);
+});
+
+test("a venue counts the courses Metrix names", () => {
+  const am = { lat: 61.21200794594201, lng: 26.051782183349133 };
+  const pro = { lat: 61.212213159569885, lng: 26.05180263519287 };
+  const count = (...items) => Venues.buildVenues(items)[0].courseCount;
+  assert.deepEqual(
+    [
+      count(comp(am, "KIPPIS Am DiscGolfPark → Short (2026)", "2027-05-01"), comp(pro, "KIPPIS Pro DiscGolfPark → Long (2026)", "2027-05-02")),
+      count(comp(am, "KIPPIS Am DiscGolfPark → Short (2026)", "2027-05-01"), comp(am, "KIPPIS Am DiscGolfPark → Short (2026)", "2027-05-08")),
+      count(comp(am, "", "2027-05-01")), // Metrix names no course: still one place
+    ],
+    [2, 1, 1],
+  );
+});
+
 // A filter change rebuilds the venues; an open venue panel follows its competitions.
 const WINTER = "Puolarmaarin frisbeegolfrata → Puolarmaarin frisbeegolfrata talvi";
 const LED = "Puolarmaarin frisbeegolfrata → Puolarmaarin LED-rata";

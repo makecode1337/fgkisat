@@ -13,6 +13,7 @@
 
   const MERGE_WITHIN_KM = 0.1;
   const LAYOUT_SEP = " → "; // Metrix course names read "Park → Layout"
+  const UNKNOWN_COURSE = "Rata ei tiedossa";
 
   const parkName = (c) => (c.course_name || "").split(LAYOUT_SEP)[0].trim();
   const byStart = (a, b) => (a.date_start + (a.start_time || "")).localeCompare(b.date_start + (b.start_time || ""));
@@ -27,7 +28,7 @@
       if (n) counts.set(n, (counts.get(n) || 0) + 1);
     }
     const best = [...counts].sort((a, b) => b[1] - a[1])[0];
-    return best ? best[0] : items[0].location_note || "Rata ei tiedossa";
+    return best ? best[0] : items[0].location_note || UNKNOWN_COURSE;
   }
 
   // Competitions sharing coordinates form a spot. Spots under MERGE_WITHIN_KM apart share a venue,
@@ -54,6 +55,8 @@
       v.items = [busiest, ...rest].flatMap((s) => s.items).sort(byStart);
       v.name = venueName(v.items);
       v.courses = courseList(v.items, v.name);
+      // The courses Metrix names; at least one, as the competitions are held somewhere.
+      v.courseCount = Math.max(1, v.courses.filter((k) => k.name).length);
       v.suspicious = v.items.some((c) => c.coords_suspicious);
       // Exact only when Metrix links the competition to a course with coordinates.
       v.approx = v.items.some((c) => c.location_source && c.location_source !== "course_id");
@@ -69,11 +72,12 @@
   }
 
   // The venue's courses, busiest first. `slot` numbers them for the colours that tell them apart.
+  // Competitions whose course Metrix does not name share one entry, "Rata ei tiedossa".
   function courseList(items, venueName) {
     const byName = new Map();
     for (const c of items) {
       const name = c.course_name || "";
-      if (!byName.has(name)) byName.set(name, { name, label: courseLabel(c, venueName), count: 0 });
+      if (!byName.has(name)) byName.set(name, { name, label: name ? courseLabel(c, venueName) : UNKNOWN_COURSE, count: 0 });
       byName.get(name).count++;
     }
     const courses = [...byName.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "fi"));

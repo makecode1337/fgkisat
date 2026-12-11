@@ -417,9 +417,9 @@ function venueMarker(v, zoom) {
   const icon = markerIcon({ status: v.status, approx: v.approx, count: v.items.length, label: v.name, selected });
   const m = L.marker([v.lat, v.lng], { icon, riseOnHover: true, zIndexOffset: selected ? 1000 : 0 });
   // The name is already on the map once labels are shown, but not that the venue has several courses.
-  const several = v.courses.length > 1;
+  const several = v.courseCount > 1;
   if (zoom < LABEL_MIN_ZOOM || several)
-    m.bindTooltip(`<b>${esc(v.name)}</b> · ${several ? `${nCourses(v.courses.length)} · ` : ""}${nComps(v.items.length)}`, TIP_OPTS);
+    m.bindTooltip(`<b>${esc(v.name)}</b> · ${several ? `${nCourses(v.courseCount)} · ` : ""}${nComps(v.items.length)}`, TIP_OPTS);
   m.on("click", () => openVenue(v));
   return m;
 }
@@ -837,8 +837,9 @@ function renderVenuePanel(venue) {
   const sel = items.find((c) => c.id === state.panel.selectedId) || items[0];
   state.panel.selectedId = sel.id;
   const first = items[0];
+  // The chips tell the courses apart, and from them the competitions on an unknown course.
   const courses = venue.courses.length > 1 ? venue.courses : [];
-  const sub = [nComps(items.length), courses.length ? nCourses(courses.length) : "", distanceShort(first)].filter(Boolean);
+  const sub = [nComps(items.length), venue.courseCount > 1 ? nCourses(venue.courseCount) : "", distanceShort(first)].filter(Boolean);
   const many = items.length > 1;
   const courseOf = (c) => (courses.length ? Venues.courseOf(venue, c) : null);
   panelEl.innerHTML = `
