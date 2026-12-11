@@ -994,14 +994,13 @@ let datePresetsShown = ""; // the presets the menu was last built from
 // Today's presets (static/date-presets.js); "Kaikki" covers the fetched window.
 function datePresets() {
   const t = new Date();
-  const today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
-  const fallback = { from: Core.isoDay(today), to: Core.isoDay(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 183)) };
-  return DatePresets.list(today, state.window || fallback);
+  return DatePresets.list(new Date(t.getFullYear(), t.getMonth(), t.getDate()), state.window);
 }
 
 // The menu shows the preset the date fields match, or "Oma aikaväli". Its labels follow the day.
 function syncDatePreset() {
   const presets = datePresets();
+  const chosen = datePresetEl.value; // read before a rebuild resets it
   const shown = JSON.stringify(presets);
   if (shown !== datePresetsShown) {
     datePresetEl.innerHTML =
@@ -1009,10 +1008,8 @@ function syncDatePreset() {
       '<option value="custom" disabled hidden>Oma aikaväli</option>';
     datePresetsShown = shown;
   }
-  const from = $("#f-date-from").value;
-  const to = $("#f-date-to").value;
-  const weekends = $("#f-weekends").checked;
-  const match = presets.find((p) => p.from === from && p.to === to && p.weekends === weekends);
+  const fields = { from: $("#f-date-from").value, to: $("#f-date-to").value, weekends: $("#f-weekends").checked };
+  const match = DatePresets.matching(presets, fields, chosen);
   datePresetEl.value = match ? match.id : "custom";
 }
 

@@ -1,4 +1,5 @@
-/* The ready-made date ranges of the "Ajankohta" menu, shortest first and named by their dates.
+/* The ready-made date ranges of the "Aikaväli" menu, from the coming weekend to all dates, named by
+ * their dates.
  * No DOM access, so the same file runs in the browser and in Node tests (tests/js/date-presets.test.js).
  */
 (function (root, factory) {
@@ -24,8 +25,10 @@
 
   const preset = (id, label, from, to, weekends = false) => ({ id, label, from: iso(from), to: iso(to), weekends });
 
-  // `today` is a local date; `all` ({from, to}, YYYY-MM-DD) the dates the data covers.
-  function list(today, all) {
+  // `today` is a local date; `dataWindow` ({from, to}, YYYY-MM-DD) the dates the data covers, which
+  // "Kaikki" shows. Until they are known, "Kaikki" covers the next 183 days.
+  function list(today, dataWindow) {
+    const all = dataWindow || { from: iso(today), to: iso(addDays(today, 183)) };
     const dow = today.getDay(); // 0 = Sunday, 6 = Saturday
     // The coming weekend, Saturday to Sunday; from today on if it is the weekend already.
     const sat = dow === 0 ? addDays(today, -1) : addDays(today, 6 - dow);
@@ -49,5 +52,16 @@
     ];
   }
 
-  return { list: list };
+  // The preset the menu shows for the date fields ({from, to, weekends}), or null for dates of
+  // one's own ("Oma aikaväli"). The dates decide: the weekends box keeps a preset shown, unless a
+  // preset has the box too ("Tammikuun viikonloput"). When presets share the dates, the chosen one
+  // (`chosenId`) stays shown, so the menu does not change on its own.
+  function matching(presets, { from, to, weekends }, chosenId) {
+    const sameDates = presets.filter((p) => p.from === from && p.to === to);
+    const exact = sameDates.filter((p) => p.weekends === weekends);
+    const fits = exact.length ? exact : sameDates.filter((p) => !p.weekends);
+    return fits.find((p) => p.id === chosenId) || fits[0] || null;
+  }
+
+  return { list: list, matching: matching };
 });

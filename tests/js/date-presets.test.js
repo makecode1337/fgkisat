@@ -1,6 +1,6 @@
-// The "Ajankohta" menu (static/date-presets.js): ready-made date ranges named by their dates.
+// The "Aikaväli" menu (static/date-presets.js): ready-made date ranges named by their dates.
 // Weekdays of the test days checked from the calendar: 9.12.2026 Wed, 12.12. Sat, 13.12. Sun,
-// 30.12.2026 Wed, 2.1.2027 Sat, 28.7.2027 Wed, 31.7.2027 Sat.
+// 25.12. Fri, 30.12.2026 Wed, 2.1.2027 Sat, 30.1.2027 Sat, 28.7.2027 Wed, 31.7.2027 Sat.
 "use strict";
 
 const test = require("node:test");
@@ -61,4 +61,46 @@ test("at the turn of the year the weekend and the next month are in the new year
     ["Tammikuu", "2027-01-01", "2027-01-31"],
     ["Seuraavat 3 kuukautta", "2026-12-30", "2027-03-30"],
   ]);
+});
+
+test("until the dates the data covers are known, Kaikki covers the next 183 days", () => {
+  const all = DatePresets.list(new Date(2026, 11, 9), null).find((p) => p.id === "all");
+  assert.deepEqual([all.from, all.to], ["2026-12-09", "2027-06-10"]);
+});
+
+// The preset the menu shows for the date fields, as its id; null for dates of one's own.
+function shown(today, from, to, weekends, chosenId = null) {
+  const p = DatePresets.matching(DatePresets.list(today, ALL), { from, to, weekends }, chosenId);
+  return p && p.id;
+}
+
+test("the dates decide the preset shown, and the weekends box keeps it unless a preset has the box too", () => {
+  const wed = new Date(2026, 11, 9);
+  assert.deepEqual(
+    [
+      shown(wed, "2026-12-07", "2027-06-07", true),
+      shown(wed, "2026-12-09", "2026-12-31", true),
+      shown(wed, "2027-01-01", "2027-01-31", true),
+      shown(wed, "2027-01-01", "2027-01-31", false),
+    ],
+    ["all", "thisMonth", "nextMonthWeekends", "nextMonth"],
+  );
+});
+
+test("when two presets cover the same dates, the chosen one stays shown", () => {
+  const fri = new Date(2026, 11, 25); // Joulukuu and Seuraavat 7 päivää are both 25.–31.12.
+  const sat = new Date(2027, 0, 30); // Tammikuu and Viikonloppu 30.–31.1. are both 30.–31.1.
+  assert.deepEqual(
+    [
+      shown(fri, "2026-12-25", "2026-12-31", false, "thisMonth"),
+      shown(fri, "2026-12-25", "2026-12-31", false, "next7"),
+      shown(sat, "2027-01-30", "2027-01-31", false, "thisMonth"),
+      shown(sat, "2027-01-30", "2027-01-31", false, "thisWeekend"),
+    ],
+    ["thisMonth", "next7", "thisMonth", "thisWeekend"],
+  );
+});
+
+test("dates of one's own show no preset", () => {
+  assert.equal(shown(new Date(2026, 11, 9), "2026-12-10", "2026-12-24", false, "thisMonth"), null);
 });
