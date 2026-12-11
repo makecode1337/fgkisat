@@ -240,7 +240,8 @@ Vasemman paneelin jokaisen osion voi avata tai sulkea, ja tila muistetaan selaim
 näkyy piste, jos sen suodatin on käytössä. Ajankohta-osion Aikaväli-valikossa on valmiit aikavälit lähimmästä
 viikonlopusta alkaen, nimettyinä päivämäärien ja kuukausien mukaan (esimerkiksi 9.12. katsottuna "Viikonloppu 12.–13.12.",
 "Viikonloppu 19.–20.12.", "Seuraavat 7 päivää", "Joulukuu", "Tammikuu", "Tammikuun viikonloput", "Seuraavat 3
-kuukautta" ja "Kaikki"). Oletus on "Kaikki". Jos päivät valitaan itse, valikossa lukee "Oma aikaväli". Kun kahdella
+kuukautta" ja "Kaikki"). Nimet päivittyvät päivän vaihtuessa, vaikka sivu olisi auki, mutta jo valitut päivät
+pysyvät ennallaan. Oletus on "Kaikki". Jos päivät valitaan itse, valikossa lukee "Oma aikaväli". Kun kahdella
 valinnalla on samat päivät, valikko pitää sen, jonka valitsit. Osiossa on myös rajaus "Vain viikonloput", joka rajaa
 valitun aikavälin viikonloppuihin. Päivärajaus koskee kisan alkamispäivää. Viikonloppurajaus näyttää kisat, joiden jokin päivä osuu lauantaille tai sunnuntaille.
 Arkipyhiä ei huomioida.

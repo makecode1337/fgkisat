@@ -1022,6 +1022,21 @@ datePresetEl.addEventListener("change", () => {
   loadCompetitions();
 });
 
+// The labels name days, so they follow the date while the page stays open: when it is shown again,
+// and at midnight. Dates already picked stay as they are; if they no longer match a preset, the
+// menu reads "Oma aikaväli".
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) syncDatePreset();
+});
+(function atMidnight() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+  setTimeout(() => {
+    syncDatePreset();
+    atMidnight();
+  }, next - now);
+})();
+
 // ---------------------------------------------------------------- collapsible sections
 const SECTION_STORE = "filterSections";
 function loadSectionState() {
