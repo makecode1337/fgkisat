@@ -86,6 +86,31 @@ test("courses 150 m apart keep their own venues", () => {
   assert.equal(venues.length, 2);
 });
 
+test("courses 99 m apart share a venue and courses 101 m apart do not", () => {
+  const north = (dLat) => ({ lat: PUOLARMAARI_WINTER.lat + dLat, lng: PUOLARMAARI_WINTER.lng });
+  const venueCount = (dLat) =>
+    Venues.buildVenues([
+      comp(PUOLARMAARI_WINTER, "Puolarmaarin frisbeegolfrata → Puolarmaarin frisbeegolfrata talvi", "2026-12-13"),
+      comp(north(dLat), "Toinen rata → Pääreitti", "2026-12-14"),
+    ]).length;
+  assert.deepEqual([venueCount(0.00089), venueCount(0.000909)], [1, 2]); // 99 m and 101 m north
+});
+
+test("courses in a row under 100 m apart share a venue, though the ends are farther apart", () => {
+  // 90 m between neighbours and 180 m between the ends; the busiest course is at one end.
+  const a = { lat: 60.2, lng: 24.7 };
+  const b = { lat: 60.20081, lng: 24.7 }; // 90 m north of a
+  const c = { lat: 60.20162, lng: 24.7 }; // 90 m north of b
+  const venues = Venues.buildVenues([
+    comp(a, "Rata → A", "2026-12-13"),
+    comp(a, "Rata → A", "2026-12-14"),
+    comp(a, "Rata → A", "2026-12-15"),
+    comp(b, "Rata → B", "2026-12-16"),
+    comp(c, "Rata → C", "2026-12-17"),
+  ]);
+  assert.deepEqual(venues.map((v) => [v.items.length, v.lat]), [[5, 60.2]]);
+});
+
 test("a competition without coordinates gets no venue", () => {
   assert.deepEqual(Venues.buildVenues([comp({ lat: null, lng: null }, "Rata → Reitti", "2026-12-13")]), []);
 });
@@ -132,19 +157,18 @@ test("with its selected competition filtered out, an open venue is followed by i
 });
 
 test("when an open venue splits in two, it is followed by its selected competition", () => {
-  // Three spots in a row, 80 m apart: the middle one holds both ends while it is the busiest.
+  // Three spots in a row, 80 m apart: the middle one holds the ends together, 160 m apart.
   const x = { lat: 60.2, lng: 24.7 };
   const y = { lat: 60.20072, lng: 24.7 }; // 80 m north of x
   const z = { lat: 60.20144, lng: 24.7 }; // 80 m north of y, 160 m from x
   const y1 = comp(y, "Rata → Y", "2026-12-13");
-  const y2 = comp(y, "Rata → Y", "2026-12-14");
-  const y3 = comp(y, "Rata → Y", "2026-12-15");
   const x1 = comp(x, "Rata → X", "2026-12-16");
   const x2 = comp(x, "Rata → X", "2026-12-17");
   const z1 = comp(z, "Rata → Z", "2026-12-18");
-  const before = Venues.buildVenues([y1, y2, y3, x1, x2, z1]);
-  const after = Venues.buildVenues([y1, x1, x2, z1]);
-  assert.deepEqual([before.length, after.map((v) => v.items.length)], [1, [3, 1]]);
+  const before = Venues.buildVenues([y1, x1, x2, z1]);
+  // A filter drops the middle spot's competition.
+  const after = Venues.buildVenues([x1, x2, z1]);
+  assert.deepEqual([before.length, after.map((v) => v.items.length)], [1, [2, 1]]);
   assert.equal(Venues.stillShowing(after, before[0].items.map((c) => c.id), z1.id), after[1]);
 });
 

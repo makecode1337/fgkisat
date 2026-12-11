@@ -16,6 +16,8 @@
 
   const parkName = (c) => (c.course_name || "").split(LAYOUT_SEP)[0].trim();
   const byStart = (a, b) => (a.date_start + (a.start_time || "")).localeCompare(b.date_start + (b.start_time || ""));
+  // A tie goes by key, so the result does not depend on the order of the competitions.
+  const busiestFirst = (a, b) => b.items.length - a.items.length || a.key.localeCompare(b.key);
 
   // The park name shared by most competitions of a venue.
   function venueName(items) {
@@ -28,9 +30,10 @@
     return best ? best[0] : items[0].location_note || "Rata ei tiedossa";
   }
 
-  // Competitions sharing coordinates form a spot. A spot under MERGE_WITHIN_KM from a busier
-  // spot joins its venue. A venue keeps the key and position of its busiest spot: Metrix's own
-  // coordinates, never a computed midpoint.
+  // Competitions sharing coordinates form a spot. Spots under MERGE_WITHIN_KM apart share a venue,
+  // also through a spot between them, so which course is the busiest does not change the grouping.
+  // A venue keeps the key and position of its busiest spot: Metrix's own coordinates, never a
+  // computed midpoint. Venues come busiest first.
   function buildVenues(items) {
     const spots = new Map();
     for (const c of items) {
@@ -39,22 +42,23 @@
       if (!spots.has(key)) spots.set(key, { key, lat: c.lat, lng: c.lng, items: [] });
       spots.get(key).items.push(c);
     }
-    const busiestFirst = [...spots.values()].sort((a, b) => b.items.length - a.items.length || a.key.localeCompare(b.key));
-    const venues = [];
-    for (const s of busiestFirst) {
-      const near = venues.find((v) => Core.haversineKm(v, s) < MERGE_WITHIN_KM);
-      if (near) near.items.push(...s.items);
-      else venues.push({ key: s.key, lat: s.lat, lng: s.lng, items: [...s.items] });
+    let groups = [];
+    for (const s of spots.values()) {
+      const near = groups.filter((g) => g.some((t) => Core.haversineKm(t, s) < MERGE_WITHIN_KM));
+      groups = groups.filter((g) => !near.includes(g));
+      groups.push([s, ...near.flat()]);
     }
-    for (const v of venues) {
-      v.items.sort(byStart);
+    groups = groups.map((g) => g.sort(busiestFirst)).sort((g, h) => busiestFirst(g[0], h[0]));
+    return groups.map(([busiest, ...rest]) => {
+      const v = { key: busiest.key, lat: busiest.lat, lng: busiest.lng };
+      v.items = [busiest, ...rest].flatMap((s) => s.items).sort(byStart);
       v.name = venueName(v.items);
       v.courses = courseList(v.items, v.name);
       v.suspicious = v.items.some((c) => c.coords_suspicious);
       // Exact only when Metrix links the competition to a course with coordinates.
       v.approx = v.items.some((c) => c.location_source && c.location_source !== "course_id");
-    }
-    return venues;
+      return v;
+    });
   }
 
   // A course goes by its layout when its park is the venue's own, otherwise by its whole name.
@@ -92,5 +96,5 @@
     );
   }
 
-  return { buildVenues: buildVenues, courseOf: courseOf, stillShowing: stillShowing, MERGE_WITHIN_KM: MERGE_WITHIN_KM };
+  return { buildVenues: buildVenues, courseOf: courseOf, stillShowing: stillShowing };
 });
