@@ -147,6 +147,15 @@ test("a competition whose course Metrix does not name is on an unknown course, n
   assert.equal(v.courseCount, 1);
 });
 
+test("a group of venues counts the courses in them, not the venues", () => {
+  const venues = Venues.buildVenues([
+    comp(PUOLARMAARI_WINTER, "Puolarmaarin frisbeegolfrata → Puolarmaarin frisbeegolfrata talvi", "2026-12-13"),
+    comp(PUOLARMAARI_LED, "Puolarmaarin frisbeegolfrata → Puolarmaarin LED-rata", "2026-12-20"),
+    comp({ lat: 60.3, lng: 24.9 }, "Toinen rata → Pääreitti", "2026-12-14"),
+  ]);
+  assert.deepEqual([venues.length, Venues.courseTotal(venues)], [2, 3]);
+});
+
 test("a venue counts the courses Metrix names", () => {
   const am = { lat: 61.21200794594201, lng: 26.051782183349133 };
   const pro = { lat: 61.212213159569885, lng: 26.05180263519287 };

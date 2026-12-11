@@ -430,8 +430,8 @@ function clusterTipHtml(cl) {
     .slice(0, TIP_MAX_ROWS)
     .map((v) => `<li><span class="dot ${REG_CLASS[v.status]}"></span><span class="tip-name">${esc(v.name)}</span><b>${v.items.length}</b></li>`)
     .join("");
-  const more = vs.length > TIP_MAX_ROWS ? `<li class="tip-more">+ ${nCourses(vs.length - TIP_MAX_ROWS)}</li>` : "";
-  return `<div class="tip-head">${nCourses(vs.length)} · ${nComps(cl.count)}</div><ul class="tip-list">${rows}${more}</ul>
+  const more = vs.length > TIP_MAX_ROWS ? `<li class="tip-more">+ ${nCourses(Venues.courseTotal(vs.slice(TIP_MAX_ROWS)))}</li>` : "";
+  return `<div class="tip-head">${nCourses(Venues.courseTotal(vs))} · ${nComps(cl.count)}</div><ul class="tip-list">${rows}${more}</ul>
     <div class="tip-foot">Lähennä klikkaamalla</div>`;
 }
 

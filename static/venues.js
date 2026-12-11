@@ -87,6 +87,9 @@
 
   const courseOf = (venue, c) => venue.courses.find((k) => k.name === (c.course_name || ""));
 
+  // How many courses a group of venues holds, e.g. the venues behind one cluster marker.
+  const courseTotal = (venues) => venues.reduce((n, v) => n + v.courseCount, 0);
+
   // A filter change rebuilds the venues, and a venue's key can change with it, as the key follows
   // the busiest course. So an open venue panel follows its competitions instead: to the venue
   // that now has its selected competition, or else the first one with any of its competitions.
@@ -100,5 +103,5 @@
     );
   }
 
-  return { buildVenues: buildVenues, courseOf: courseOf, stillShowing: stillShowing };
+  return { buildVenues: buildVenues, courseOf: courseOf, courseTotal: courseTotal, stillShowing: stillShowing };
 });
