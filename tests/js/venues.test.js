@@ -111,6 +111,32 @@ test("courses in a row under 100 m apart share a venue, though the ends are fart
   assert.deepEqual(venues.map((v) => [v.items.length, v.lat]), [[5, 60.2]]);
 });
 
+test("a venue is named after the course its marker stands at, also when two courses tie", () => {
+  const pro = { lat: 61.2, lng: 26.0 };
+  const am = { lat: 61.20027, lng: 26.0 }; // 30 m north; Am's competitions come first
+  const [v] = Venues.buildVenues([
+    comp(am, "Am Park → Long", "2026-12-12"),
+    comp(am, "Am Park → Short", "2026-12-13"),
+    comp(pro, "Pro Park → Long", "2026-12-20"),
+    comp(pro, "Pro Park → Short", "2026-12-21"),
+  ]);
+  assert.deepEqual([v.name, v.lat], ["Pro Park", 61.2]);
+});
+
+test("a venue stands at Metrix's own coordinates when a course has them, though an approximate one is busier", () => {
+  const exact = { lat: 61.2, lng: 26.0 };
+  const guessed = { lat: 61.20036, lng: 26.0 }; // 40 m north, placed from the course's name
+  const approx = (pos, name, day) => ({ ...comp(pos, name, day), location_source: "nominatim" });
+  const [v] = Venues.buildVenues([
+    comp(exact, "Metrix Park → Long", "2026-12-12"),
+    approx(guessed, "Nimetty Puisto → Rata", "2026-12-13"),
+    approx(guessed, "Nimetty Puisto → Rata", "2026-12-14"),
+  ]);
+  assert.deepEqual([v.lat, v.name, v.approx], [61.2, "Metrix Park", false]);
+  const [onlyGuessed] = Venues.buildVenues([approx(guessed, "Nimetty Puisto → Rata", "2026-12-13")]);
+  assert.equal(onlyGuessed.approx, true);
+});
+
 test("a competition without coordinates gets no venue", () => {
   assert.deepEqual(Venues.buildVenues([comp({ lat: null, lng: null }, "Rata → Reitti", "2026-12-13")]), []);
 });

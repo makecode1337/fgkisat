@@ -260,7 +260,8 @@ kerrotaan listan yläpuolella.
   merkkinsä.
 - **Lähekkäiset radat.** Alle 100 metrin päässä toisistaan olevat radat, kuten saman puiston eri layoutit, ovat
   aina samassa merkissä, koska erilliset merkit olisivat päällekkäin lähes suurimpaan zoomiin asti. Merkki on
-  sen radan kohdalla, jolla on eniten kilpailuja. Merkin vihjeteksti kertoo ratojen määrän, infoikkunan otsikko
+  sen radan kohdalla, jolla on eniten kilpailuja, ja se on nimetty saman radan mukaan. Metrixin tarkka sijainti
+  menee kuitenkin likimääräisen edelle. Merkin vihjeteksti kertoo ratojen määrän, infoikkunan otsikko
   luettelee radat kukin omalla värillään, ja listassa jokaisen kilpailun rata näkyy samalla värillä. Jos Metrix
   ei nimeä kilpailun rataa, sen kohdalla lukee "Rata ei tiedossa", eikä sitä lasketa omaksi radakseen.
 - **Radan nimi** näkyy korin alla zoomitasosta 11 alkaen.
