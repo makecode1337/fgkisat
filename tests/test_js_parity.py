@@ -57,8 +57,12 @@ def test_vectors_cover_rough_registration_bounds(vectors):
 def test_core_js_matches_python(tmp_path):
     out = tmp_path / "vectors.json"
     assert parity_vectors.main(["--out", str(out)]) == 0
+    # The files are named one by one: Node 24 (GitHub's runners) takes a directory argument
+    # for a module path and fails, although newer versions accept it.
+    files = sorted(str(p) for p in (ROOT / "tests" / "js").glob("*.test.js"))
+    assert files, "no JavaScript tests found in tests/js"
     proc = subprocess.run(
-        ["node", "--test", str(ROOT / "tests" / "js")],
+        ["node", "--test", *files],
         env={**os.environ, "PARITY_FILE": str(out)},
         capture_output=True, text=True, timeout=300,
     )
