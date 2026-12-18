@@ -41,7 +41,7 @@ const state = {
   items: [],
   venues: [],
   venueOf: new Map(), // competition id -> venue
-  panel: null, // open venue panel: { key, selectedId, side }
+  panel: null, // open venue panel: { key, selectedId, picked, side, nav, scroll } (see openVenue)
   picking: false,
   pollTimer: null,
   lastSuccess: null,
@@ -477,6 +477,7 @@ function render(data) {
     const v = open && Venues.stillShowing(state.venues, open.items.map((c) => c.id), state.panel.selectedId);
     if (v) {
       state.panel.key = v.key;
+      state.panel.nav = PanelNav.keep(v, state.panel.nav);
       renderVenuePanel(v);
       showRoute(v.items[0].id);
     } else closeVenuePanel();
@@ -709,7 +710,10 @@ function focusCompetition(id) {
 
 // ---------------------------------------------------------------- venue panel
 const panelEl = $("#venue-panel");
-const panelIsFullWidth = () => window.matchMedia("(max-width: 1000px)").matches;
+// Where the panel covers the whole window, it shows one level at a time (static/panel-nav.js).
+const fullWidthQuery = window.matchMedia("(max-width: 1000px)");
+const panelIsFullWidth = () => fullWidthQuery.matches;
+const panelVenue = () => state.venues.find((v) => v.key === state.panel?.key);
 
 // Fit-bounds padding that keeps the content out from under the open panel.
 function viewPadding(pad) {
@@ -737,10 +741,19 @@ function centerInVisibleMap(latlng) {
   map.setView(map.unproject(target, zoom), zoom);
 }
 
+// `selectedId`: a competition opened from the results or a link, which shows at once.
 function openVenue(venue, { selectedId = null, recenter = false } = {}) {
   const latlng = L.latLng(venue.lat, venue.lng);
   const side = recenter ? "left" : panelSideFor(latlng);
-  state.panel = { key: venue.key, selectedId: selectedId ?? venue.items[0].id, side };
+  const nav = selectedId == null ? PanelNav.start(venue) : PanelNav.startAt(venue, selectedId);
+  state.panel = {
+    key: venue.key,
+    selectedId: selectedId ?? venue.items[0].id, // shown beside the list on a wide screen
+    picked: selectedId, // the competition last opened, marked in the lists of a narrow screen
+    side,
+    nav,
+    scroll: new Map(), // where each list of a narrow screen was scrolled, by course, for Back
+  };
   panelEl.dataset.side = side;
   panelEl.hidden = false;
   renderVenuePanel(venue);
@@ -832,24 +845,33 @@ function panelRowHtml(c, active, course = null) {
     </li>`;
 }
 
+// "8 kilpailua · 5 rataa · 120 km · likimääräinen sijainti"
+function venueSubHtml(venue) {
+  const sub = [nComps(venue.items.length), venue.courseCount > 1 ? nCourses(venue.courseCount) : "", distanceShort(venue.items[0])];
+  const approx = venue.approx ? ' · <span title="Sijainti päätelty radan nimestä">likimääräinen sijainti</span>' : "";
+  return sub.filter(Boolean).map(esc).join(" · ") + approx;
+}
+const CLOSE_BTN = '<button type="button" class="vp-close" data-close aria-label="Sulje" title="Sulje (Esc)">✕</button>';
+
 function renderVenuePanel(venue) {
+  const levels = panelIsFullWidth();
+  panelEl.classList.toggle("levels", levels);
+  if (levels) return renderPanelLevel(venue);
   const items = venue.items;
   const sel = items.find((c) => c.id === state.panel.selectedId) || items[0];
   state.panel.selectedId = sel.id;
-  const first = items[0];
   // The chips tell the courses apart, and from them the competitions on an unknown course.
   const courses = venue.courses.length > 1 ? venue.courses : [];
-  const sub = [nComps(items.length), venue.courseCount > 1 ? nCourses(venue.courseCount) : "", distanceShort(first)].filter(Boolean);
   const many = items.length > 1;
   const courseOf = (c) => (courses.length ? Venues.courseOf(venue, c) : null);
   panelEl.innerHTML = `
     <header class="vp-head">
       <div>
         <h2>${esc(venue.name)}</h2>
-        <p class="vp-sub">${sub.map(esc).join(" · ")}${venue.approx ? ' · <span title="Sijainti päätelty radan nimestä">likimääräinen sijainti</span>' : ""}</p>
+        <p class="vp-sub">${venueSubHtml(venue)}</p>
         ${courses.length ? `<ul class="vp-courses">${courses.map((k) => `<li>${courseChipHtml(k, k.count)}</li>`).join("")}</ul>` : ""}
       </div>
-      <button type="button" class="vp-close" data-close aria-label="Sulje" title="Sulje (Esc)">✕</button>
+      ${CLOSE_BTN}
     </header>
     <div class="vp-body${many ? "" : " single"}">
       ${many ? `<ol class="vp-list">${items.map((c) => panelRowHtml(c, c.id === sel.id, courseOf(c))).join("")}</ol>` : ""}
@@ -858,9 +880,92 @@ function renderVenuePanel(venue) {
   panelEl.querySelector(".vp-list li.active")?.scrollIntoView({ block: "nearest" });
 }
 
+// "3 kilpailua · seuraava la 20.12." or, for one, "1 kilpailu · la 20.12."
+const countAndNext = (n, next) => `${nComps(n)} · ${n > 1 ? "seuraava " : ""}${fmtDayShort(next.date_start)}`;
+const courseDotHtml = (k) => `<span class="vp-dot" data-slot="${k.slot % COURSE_COLOURS}"></span>`;
+
+// The choice of a course: all of the venue's competitions first, then its courses, busiest first.
+function courseChoicesHtml(venue) {
+  const row = (attr, dot, name, count, next) => `<li><button type="button" class="vp-choice" ${attr}>${dot}
+      <span class="vp-choice-name">${name}</span>
+      <span class="vp-choice-meta">${esc(countAndNext(count, next))}</span>
+    </button></li>`;
+  const all = row("data-all", '<span class="vp-dot vp-dot-all"></span>', "Kaikki kilpailut", venue.items.length, venue.items[0]);
+  const courses = PanelNav.courseRows(venue).map((k) => row(`data-course="${esc(k.name)}"`, courseDotHtml(k), esc(k.label), k.count, k.next));
+  return all + courses.join("");
+}
+
+// A narrow screen: the top level of state.panel.nav, with Back to the level below it.
+function renderPanelLevel(venue) {
+  const { nav } = state.panel;
+  const top = nav[nav.length - 1];
+  const below = nav[nav.length - 2];
+  if (top.level === "detail") state.panel.selectedId = state.panel.picked = top.id;
+  const backRow = below
+    ? `<div class="vp-nav"><button type="button" class="vp-back" data-back>‹ ${below.level === "courses" ? "Radat" : "Kilpailut"}</button>${CLOSE_BTN}</div>`
+    : "";
+  const head = (title, sub, cls = "") => `${backRow}
+    <header class="vp-head${cls}">
+      <div><h2 tabindex="-1">${title}</h2>${sub ? `<p class="vp-sub">${sub}</p>` : ""}</div>
+      ${below ? "" : CLOSE_BTN}
+    </header>`;
+  let html;
+  if (top.level === "courses") {
+    html = `${head(esc(venue.name), venueSubHtml(venue))}<div class="vp-body"><ul class="vp-choices">${courseChoicesHtml(venue)}</ul></div>`;
+  } else if (top.level === "list") {
+    const items = PanelNav.listItems(venue, top.course);
+    // A list of all of the competitions tells their courses apart with the chips, as on a wide screen.
+    const chips = top.course === PanelNav.ALL && venue.courses.length > 1;
+    const rows = items.map((c) => panelRowHtml(c, c.id === state.panel.picked, chips ? Venues.courseOf(venue, c) : null));
+    let title = esc(venue.name);
+    let sub = venueSubHtml(venue);
+    if (below) {
+      const course = venue.courses.find((k) => k.name === top.course);
+      title = course ? courseDotHtml(course) + esc(course.label) : "Kaikki kilpailut";
+      sub = `${esc(venue.name)} · ${nComps(items.length)}`;
+    }
+    html = `${head(title, sub)}<div class="vp-body"><ol class="vp-list">${rows.join("")}</ol></div>`;
+  } else {
+    const c = venue.items.find((x) => x.id === top.id);
+    html = `${head(esc(venue.name), "", " vp-head-line")}<div class="vp-body"><article class="vp-detail">${panelDetailHtml(c)}</article></div>`;
+  }
+  panelEl.innerHTML = html;
+  const list = panelEl.querySelector(".vp-list");
+  if (list) {
+    list.scrollTop = state.panel.scroll.get(top.course) ?? 0;
+    list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+  }
+  panelEl.querySelector(".vp-head h2").focus({ preventScroll: true });
+}
+
+// One level forward or back on a narrow screen. A list being left keeps its scroll position.
+function goTo(venue, nav) {
+  const top = state.panel.nav[state.panel.nav.length - 1];
+  const list = panelEl.querySelector(".vp-list");
+  if (list && top.level === "list") state.panel.scroll.set(top.course, list.scrollTop);
+  state.panel.nav = nav;
+  renderVenuePanel(venue);
+}
+
+function panelBack() {
+  const nav = PanelNav.back(state.panel.nav);
+  if (!nav.length) return closeVenuePanel();
+  goTo(panelVenue(), nav);
+}
+
+// A competition picked in the panel's list: on a narrow screen it opens on a level of its own.
+function pickInPanel(id) {
+  const venue = panelVenue();
+  if (!venue) return;
+  state.panel.picked = id;
+  if (panelIsFullWidth()) return goTo(venue, PanelNav.pick(state.panel.nav, id));
+  // A wide screen shows it beside the list. Should the window narrow, the panel opens on it.
+  state.panel.nav = PanelNav.startAt(venue, id);
+  selectInPanel(id);
+}
+
 function selectInPanel(id) {
-  const venue = state.venues.find((v) => v.key === state.panel?.key);
-  const c = venue?.items.find((x) => x.id === id);
+  const c = panelVenue()?.items.find((x) => x.id === id);
   if (!c) return;
   state.panel.selectedId = id;
   panelEl.querySelectorAll(".vp-list li").forEach((li) => li.classList.toggle("active", +li.dataset.id === id));
@@ -870,23 +975,35 @@ function selectInPanel(id) {
 }
 panelEl.addEventListener("click", (e) => {
   if (e.target.closest("[data-close]")) return closeVenuePanel();
+  if (e.target.closest("[data-back]")) return panelBack();
+  const venue = panelVenue();
+  if (!venue) return;
+  if (e.target.closest("[data-all]")) return goTo(venue, PanelNav.chooseAll(state.panel.nav));
+  const course = e.target.closest("[data-course]");
+  if (course) return goTo(venue, PanelNav.chooseCourse(venue, state.panel.nav, course.dataset.course));
   const li = e.target.closest(".vp-list li[data-id]");
-  if (li) selectInPanel(+li.dataset.id);
+  if (li) pickInPanel(+li.dataset.id);
 });
 panelEl.addEventListener("keydown", (e) => {
   const li = e.target.closest(".vp-list li[data-id]");
   if (!li) return;
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
-    selectInPanel(+li.dataset.id);
+    pickInPanel(+li.dataset.id);
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     const next = e.key === "ArrowDown" ? li.nextElementSibling : li.previousElementSibling;
     if (next) {
       next.focus();
-      selectInPanel(+next.dataset.id);
+      // A wide screen shows the competition beside the list. A narrow one opens it on Enter.
+      if (!panelIsFullWidth()) pickInPanel(+next.dataset.id);
     }
   }
+});
+// Crossing the width at which the panel covers the window switches between levels and the split view.
+fullWidthQuery.addEventListener("change", () => {
+  const venue = panelVenue();
+  if (venue) renderVenuePanel(venue);
 });
 
 // ---------------------------------------------------------------- driving route

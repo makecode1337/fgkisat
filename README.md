@@ -273,6 +273,15 @@ kerrotaan listan yläpuolella.
   paikallisessa versiossa myös järjestäjän lisätiedot). Kartta ei liiku, vaan ikkuna avautuu sille puolelle, jolla klikattu merkki ei ole. Listasta
   avattaessa ikkuna avautuu vasemmalle ja kartta siirtyy niin, että rata näkyy ikkunan vieressä. Ikkuna
   sulkeutuu ✕-painikkeesta, Esc-näppäimellä tai klikkaamalla karttaa.
+- **Infoikkuna puhelimessa.** Kun ikkuna on enintään 1000 px leveä, infoikkuna peittää koko ruudun ja
+  näyttää yhden tason kerrallaan.
+  - Ensin valitaan rata. Ensimmäisenä on "Kaikki kilpailut", sitten radat, joista kustakin näkyy
+    kilpailujen määrä ja seuraavan kilpailun päivä.
+  - Sitten näkyvät radan kilpailut ja lopuksi valittu kilpailu.
+  - Jos paikalla on yksi rata, ikkuna alkaa kilpailulistasta. Jos kilpailuja on vain yksi, se alkaa
+    suoraan kilpailusta. Myös rata, jolla on yksi kilpailu, avautuu suoraan kilpailuun.
+  - Kilpailulistasta tai `?open=`-linkistä avattu kilpailu näkyy heti. Vasemman yläkulman nuoli
+    (‹ Kilpailut, ‹ Radat) vie radan listaan ja sieltä radan valintaan.
 
 ### Haku, välilehdet ja osoiteparametrit
 

@@ -99,11 +99,18 @@ def test_removed_features_are_gone_from_the_page():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
 @pytest.mark.parametrize(
-    "name", ["app.js", "core.js", "venues.js", "date-presets.js", "store.js", "theme-init.js", "config.js"]
+    "name", ["app.js", "core.js", "venues.js", "panel-nav.js", "date-presets.js", "store.js", "theme-init.js", "config.js"]
 )
 def test_scripts_parse(name):
     proc = subprocess.run(["node", "--check", str(STATIC / name)], capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
+
+
+def test_the_modules_the_script_uses_load_before_it():
+    scripts = re.findall(r'<script src="([^"]+)"', HTML)
+    for module in ("core.js", "venues.js", "panel-nav.js", "date-presets.js", "store.js"):
+        assert module in scripts, module
+        assert scripts.index(module) < scripts.index("app.js"), module
 
 
 @pytest.mark.parametrize("path", OWN_FILES, ids=lambda p: str(p.relative_to(STATIC)))

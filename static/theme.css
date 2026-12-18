@@ -206,7 +206,8 @@ html[data-theme="disc"] .series-events li { padding: 7px 16px 7px 24px; }
 /* ------------------------------------------------------------ 5. venue panel */
 html[data-theme="disc"] .filters h2.filters-title { font-size: 16px; font-weight: 700; }
 html[data-theme="disc"] .venue-panel { box-shadow: 0 0 0 1px var(--hairline), 0 0 44px rgba(0, 0, 0, .3); }
-html[data-theme="disc"] .vp-head, html[data-theme="disc"] .vp-list, html[data-theme="disc"] .vp-list li { border-color: var(--hairline); }
+html[data-theme="disc"] .vp-head, html[data-theme="disc"] .vp-list, html[data-theme="disc"] .vp-list li,
+html[data-theme="disc"] .vp-choice { border-color: var(--hairline); }
 html[data-theme="disc"] .vp-close { border: 0; background: var(--field); }
 html[data-theme="disc"] .vp-close:hover { background: var(--field-hover); }
 html[data-theme="disc"] .fact { background: var(--field); }
