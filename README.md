@@ -34,6 +34,7 @@ Samasta koodista on kaksi versiota:
 | `static/core.js` | Suodatus, sarjat ja linnuntie selaimessa (portti Python-koodista) |
 | `static/venues.js` | Kartan merkit: alle 100 metrin päässä toisistaan olevien ratojen kilpailut samaan merkkiin |
 | `static/date-presets.js` | Aikaväli-valikon valmiit aikavälit, niiden nimet ja valikossa näkyvä valinta |
+| `static/panel-nav.js` | Infoikkunan tasot kapealla näytöllä: radan valinta, kilpailulista ja kilpailu |
 | `static/store.js` | Vastaa selaimessa samoihin `/api/…`-kutsuihin kuin palvelin |
 | `static/vendor/leaflet/` | Karttakirjasto Leaflet 1.9.4 muuttamattomana (npm-paketin `dist/`) |
 | `.github/workflows/publish.yml` | Ajastettu haku ja julkaisu GitHub Pagesiin |
