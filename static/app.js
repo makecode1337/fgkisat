@@ -870,9 +870,9 @@ function venueSubHtml(venue) {
 const CLOSE_BTN = '<button type="button" class="vp-close" data-close aria-label="Sulje" title="Sulje (Esc)">✕</button>';
 
 function renderVenuePanel(venue) {
-  const levels = panelIsFullWidth();
-  panelEl.classList.toggle("levels", levels);
-  if (levels) return renderPanelLevel(venue);
+  const stepwise = panelIsFullWidth();
+  panelEl.classList.toggle("levels", stepwise);
+  if (stepwise) return renderPanelLevel(venue);
   state.panel.drawn = null;
   const items = venue.items;
   const sel = items.find((c) => c.id === state.panel.selectedId) || items[0];
@@ -903,8 +903,9 @@ const courseDotHtml = (k) => `<span class="vp-dot" data-slot="${k.slot % COURSE_
 
 // The choice of a course: all of the venue's competitions first, then its courses, busiest first.
 function courseChoicesHtml(venue) {
-  const row = (attr, dot, name, count, next) => `<li><button type="button" class="vp-choice" ${attr}>${dot}
-      <span class="vp-choice-name">${name}</span>
+  // attrsHtml, dotHtml and nameHtml are HTML, escaped by the caller.
+  const row = (attrsHtml, dotHtml, nameHtml, count, next) => `<li><button type="button" class="vp-choice" ${attrsHtml}>${dotHtml}
+      <span class="vp-choice-name">${nameHtml}</span>
       <span class="vp-choice-meta">${esc(countAndNext(count, next))}</span>
     </button></li>`;
   const all = row("data-all", '<span class="vp-dot vp-dot-all"></span>', "Kaikki kilpailut", venue.items.length, venue.items[0]);
@@ -921,9 +922,10 @@ function renderPanelLevel(venue) {
   const backRow = below
     ? `<div class="vp-nav"><button type="button" class="vp-back" data-back>‹ ${below.level === "courses" ? "Radat" : "Kilpailut"}</button>${CLOSE_BTN}</div>`
     : "";
-  const head = (title, sub, cls = "") => `${backRow}
+  // titleHtml and subHtml are HTML, escaped by the caller.
+  const head = (titleHtml, subHtml, cls = "") => `${backRow}
     <header class="vp-head${cls}">
-      <div><h2 tabindex="-1">${title}</h2>${sub ? `<p class="vp-sub">${sub}</p>` : ""}</div>
+      <div><h2 tabindex="-1">${titleHtml}</h2>${subHtml ? `<p class="vp-sub">${subHtml}</p>` : ""}</div>
       ${below ? "" : CLOSE_BTN}
     </header>`;
   let html;
@@ -934,14 +936,14 @@ function renderPanelLevel(venue) {
     // A list of all of the competitions tells their courses apart with the chips, as on a wide screen.
     const chips = top.course === PanelNav.ALL && venue.courses.length > 1;
     const rows = items.map((c) => panelRowHtml(c, c.id === state.panel.picked, chips ? Venues.courseOf(venue, c) : null));
-    let title = esc(venue.name);
-    let sub = venueSubHtml(venue);
+    let titleHtml = esc(venue.name);
+    let subHtml = venueSubHtml(venue);
     if (below) {
       const course = venue.courses.find((k) => k.name === top.course);
-      title = course ? courseDotHtml(course) + esc(course.label) : "Kaikki kilpailut";
-      sub = `${esc(venue.name)} · ${nComps(items.length)}`;
+      titleHtml = course ? courseDotHtml(course) + esc(course.label) : "Kaikki kilpailut";
+      subHtml = `${esc(venue.name)} · ${nComps(items.length)}`;
     }
-    html = `${head(title, sub)}<div class="vp-body"><ol class="vp-list">${rows.join("")}</ol></div>`;
+    html = `${head(titleHtml, subHtml)}<div class="vp-body"><ol class="vp-list">${rows.join("")}</ol></div>`;
   } else {
     const c = venue.items.find((x) => x.id === top.id);
     html = `${head(esc(venue.name), "", " vp-head-line")}<div class="vp-body"><article class="vp-detail">${panelDetailHtml(c)}</article></div>`;
