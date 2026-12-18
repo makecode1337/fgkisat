@@ -377,6 +377,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0; tex
 .venue-panel.levels .vp-body > * { flex: 1; min-height: 0; overflow-y: auto; }
 .venue-panel.levels .vp-list { max-height: none; border: 0; }
 .venue-panel.levels .vp-head h2:focus { outline: none; } /* focused for screen readers only */
+.venue-panel.levels .vp-close { width: 44px; height: 44px; } /* a touch target as tall as Back */
 .vp-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 16px 0 6px; }
 .vp-back {
   min-height: 44px; padding: 0 12px; border: 0; background: none;
