@@ -479,6 +479,7 @@ function render(data) {
       state.panel.key = v.key;
       state.panel.nav = PanelNav.keep(v, state.panel.nav);
       renderVenuePanel(v);
+      syncHistory();
       showRoute(v.items[0].id);
     } else closeVenuePanel();
   }
@@ -743,9 +744,14 @@ function centerInVisibleMap(latlng) {
 
 // `selectedId`: a competition opened from the results or a link, which shows at once.
 function openVenue(venue, { selectedId = null, recenter = false } = {}) {
+  const nav = selectedId == null ? PanelNav.start(venue) : PanelNav.startAt(venue, selectedId);
+  showPanel(venue, nav, { selectedId, recenter });
+}
+
+// `depth`: the panel's entries in the browser history so far (see syncHistory).
+function showPanel(venue, nav, { selectedId = null, recenter = false, depth = state.panel?.depth ?? 0 }) {
   const latlng = L.latLng(venue.lat, venue.lng);
   const side = recenter ? "left" : panelSideFor(latlng);
-  const nav = selectedId == null ? PanelNav.start(venue) : PanelNav.startAt(venue, selectedId);
   state.panel = {
     key: venue.key,
     selectedId: selectedId ?? venue.items[0].id, // shown beside the list on a wide screen
@@ -753,6 +759,7 @@ function openVenue(venue, { selectedId = null, recenter = false } = {}) {
     side,
     nav,
     scroll: new Map(), // where each list of a narrow screen was scrolled, by course, for Back
+    depth,
   };
   panelEl.dataset.side = side;
   panelEl.hidden = false;
@@ -760,10 +767,18 @@ function openVenue(venue, { selectedId = null, recenter = false } = {}) {
   if (recenter) centerInVisibleMap(latlng);
   drawMarkers(); // highlights the venue and keeps it out of clusters
   showRoute(venue.items[0].id);
+  syncHistory();
 }
 
+// Closes the panel, and its entries in the browser history go with it.
 function closeVenuePanel() {
   if (!state.panel) return;
+  const { depth } = state.panel;
+  hidePanel();
+  if (depth) history.go(-depth);
+}
+
+function hidePanel() {
   state.panel = null;
   panelEl.hidden = true;
   clearRoute();
@@ -945,6 +960,7 @@ function goTo(venue, nav) {
   if (list && top.level === "list") state.panel.scroll.set(top.course, list.scrollTop);
   state.panel.nav = nav;
   renderVenuePanel(venue);
+  syncHistory();
 }
 
 function panelBack() {
@@ -1003,7 +1019,62 @@ panelEl.addEventListener("keydown", (e) => {
 // Crossing the width at which the panel covers the window switches between levels and the split view.
 fullWidthQuery.addEventListener("change", () => {
   const venue = panelVenue();
-  if (venue) renderVenuePanel(venue);
+  if (!venue) return;
+  renderVenuePanel(venue);
+  syncHistory();
+});
+
+// ---------------------------------------------------------------- venue panel in the browser history
+// On a narrow screen each level of the panel is an entry in the browser history, so the phone's
+// Back goes one level back and, from the first level, closes the panel; only then does it leave
+// the page. The address stays the same.
+// The page changes first and the history follows it (syncHistory), also on "‹" and ✕. A popstate
+// is then either the browser's own Back or Forward, which the page follows, or the echo of the
+// page's own history.go, which finds the panel at the entry's depth already.
+// An entry keeps its levels and the venue's competitions, to open the panel again on Forward or
+// a reload.
+function historyEntry(depth) {
+  return { fgPanel: { depth, nav: state.panel.nav.slice(0, depth), ids: panelVenue().items.map((c) => c.id) } };
+}
+
+// One entry for each level on a narrow screen. A wide screen leaves the history as it is.
+function syncHistory() {
+  if (!state.panel || !panelIsFullWidth()) return;
+  const levels = state.panel.nav.length;
+  const { depth } = state.panel;
+  if (levels > depth) for (let k = depth + 1; k <= levels; k++) history.pushState(historyEntry(k), "");
+  else if (levels < depth) history.go(levels - depth);
+  else history.replaceState(historyEntry(levels), "");
+  state.panel.depth = levels;
+}
+
+// The panel as an entry of the history left it: Forward to a closed panel, or a reload, which
+// centres the map on the venue as a link does.
+function reopenFrom(entry, { recenter = false } = {}) {
+  const top = entry.nav[entry.nav.length - 1];
+  const venue = Venues.stillShowing(state.venues, entry.ids, top?.level === "detail" ? top.id : null);
+  // Its competitions are no longer in the results: its entries are left behind, as a closed panel's are.
+  if (!venue) return history.go(-entry.depth);
+  const nav = PanelNav.keep(venue, entry.nav);
+  const last = nav[nav.length - 1];
+  showPanel(venue, nav, { selectedId: last.level === "detail" ? last.id : null, recenter, depth: entry.depth });
+}
+
+window.addEventListener("popstate", (e) => {
+  const entry = e.state?.fgPanel ?? null;
+  if (!state.panel) {
+    if (entry) reopenFrom(entry);
+    return;
+  }
+  const depth = entry ? entry.depth : 0;
+  const { nav } = state.panel;
+  state.panel.depth = depth;
+  if (depth === 0) return hidePanel();
+  if (depth === nav.length) return syncHistory(); // the entry gets what the panel shows now
+  const venue = panelVenue();
+  if (!venue) return;
+  // Back keeps the levels below as they are, Forward takes them from the entry.
+  goTo(venue, depth < nav.length ? nav.slice(0, depth) : PanelNav.keep(venue, entry.nav));
 });
 
 // ---------------------------------------------------------------- driving route
@@ -1214,7 +1285,9 @@ function applyWindow(w) {
     const params = new URLSearchParams(location.search);
     if (params.get("q")) $("#list-search").value = params.get("q");
     await loadCompetitions();
-    if (params.get("open")) focusCompetition(+params.get("open"));
+    // A reload keeps an open venue panel as it was (see syncHistory). Otherwise ?open= opens one.
+    if (history.state?.fgPanel) reopenFrom(history.state.fgPanel, { recenter: true });
+    else if (params.get("open")) focusCompetition(+params.get("open"));
   } catch (e) {
     console.error(e);
     $("#status-text").textContent = "Sivun lataus epäonnistui – lataa sivu uudelleen";

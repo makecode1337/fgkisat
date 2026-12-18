@@ -282,6 +282,10 @@ kerrotaan listan yläpuolella.
     suoraan kilpailusta. Myös rata, jolla on yksi kilpailu, avautuu suoraan kilpailuun.
   - Kilpailulistasta tai `?open=`-linkistä avattu kilpailu näkyy heti. Vasemman yläkulman nuoli
     (‹ Kilpailut, ‹ Radat) vie radan listaan ja sieltä radan valintaan.
+  - Jokainen taso on oma merkintänsä selaimen historiassa, mutta osoite ei muutu. Puhelimen oma
+    takaisin-ele palaa siksi tason kerrallaan, ja ylimmällä tasolla se sulkee ikkunan. Vasta sen
+    jälkeen se poistuu sivulta.
+  - ✕ ja Esc sulkevat ikkunan heti. Sivun uudelleenlataus avaa ikkunan samalle tasolle.
 
 ### Haku, välilehdet ja osoiteparametrit
 
