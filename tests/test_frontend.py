@@ -113,6 +113,18 @@ def test_the_modules_the_script_uses_load_before_it():
         assert scripts.index(module) < scripts.index("app.js"), module
 
 
+def test_the_modules_load_after_the_modules_they_use():
+    # A module's factory gets the modules it uses when it loads (root.Core, root.Venues).
+    scripts = re.findall(r'<script src="([^"]+)"', HTML)
+    for module, uses in (
+        ("venues.js", "core.js"),
+        ("date-presets.js", "core.js"),
+        ("store.js", "core.js"),
+        ("panel-nav.js", "venues.js"),
+    ):
+        assert scripts.index(uses) < scripts.index(module), (module, uses)
+
+
 @pytest.mark.parametrize("path", OWN_FILES, ids=lambda p: str(p.relative_to(STATIC)))
 def test_site_files_never_call_the_metrix_api(path):
     text = path.read_text(encoding="utf-8", errors="replace")

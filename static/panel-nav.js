@@ -8,9 +8,9 @@
  *   { level: "detail", id }     one competition
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.PanelNav = factory();
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./venues.js"));
+  else root.PanelNav = factory(root.Venues);
+})(typeof self !== "undefined" ? self : this, function (Venues) {
   "use strict";
 
   // The course of a list that holds all of the venue's competitions. Course names are strings
@@ -24,13 +24,17 @@
     return [{ level: "detail", id: venue.items[0].id }];
   }
 
-  const onCourse = (venue, course) =>
-    course === ALL ? venue.items : venue.items.filter((c) => (c.course_name || "") === course);
+  // The competitions a list shows, in order of start (venue.items comes in that order). Which
+  // course a competition is on is the venues' rule (Venues.courseOf).
+  function listItems(venue, course) {
+    if (course === ALL) return venue.items;
+    return venue.items.filter((c) => Venues.courseOf(venue, c).name === course);
+  }
 
   // A course chosen from the venue's courses. A course with one competition opens on it, as a
   // list of one would only be a step more.
   function chooseCourse(venue, stack, course) {
-    const items = onCourse(venue, course);
+    const items = listItems(venue, course);
     if (items.length === 1) return [...stack, { level: "detail", id: items[0].id }];
     return [...stack, { level: "list", course: course }];
   }
@@ -49,14 +53,9 @@
   function startAt(venue, id) {
     let stack = start(venue);
     const c = venue.items.find((x) => x.id === id);
-    if (stack[0].level === "courses") stack = chooseCourse(venue, stack, c.course_name || "");
+    if (stack[0].level === "courses") stack = chooseCourse(venue, stack, Venues.courseOf(venue, c).name);
     if (stack[stack.length - 1].level === "list") stack = pick(stack, id);
     return stack;
-  }
-
-  // The competitions a list shows, in order of start (venue.items comes in that order).
-  function listItems(venue, course) {
-    return onCourse(venue, course);
   }
 
   // The stack after the competitions shown have changed (a filter or new data): the levels whose
@@ -64,7 +63,7 @@
   function keep(venue, stack) {
     const shows = (level) => {
       if (level.level === "detail") return venue.items.some((c) => c.id === level.id);
-      if (level.level === "list") return onCourse(venue, level.course).length > 0;
+      if (level.level === "list") return listItems(venue, level.course).length > 0;
       return venue.courses.length > 1;
     };
     const kept = stack.filter(shows);
@@ -72,7 +71,7 @@
   }
 
   // The venue's courses to choose from, busiest first, each with the competition that comes next.
-  const courseRows = (venue) => venue.courses.map((k) => ({ ...k, next: onCourse(venue, k.name)[0] }));
+  const courseRows = (venue) => venue.courses.map((k) => ({ ...k, next: listItems(venue, k.name)[0] }));
 
   return {
     ALL: ALL,
