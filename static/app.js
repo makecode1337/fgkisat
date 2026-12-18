@@ -41,7 +41,7 @@ const state = {
   items: [],
   venues: [],
   venueOf: new Map(), // competition id -> venue
-  panel: null, // open venue panel: { key, selectedId, picked, side, nav, scroll } (see openVenue)
+  panel: null, // open venue panel: { key, selectedId, picked, side, nav, scroll, depth, drawn } (see showPanel)
   picking: false,
   pollTimer: null,
   lastSuccess: null,
@@ -760,6 +760,7 @@ function showPanel(venue, nav, { selectedId = null, recenter = false, depth = st
     nav,
     scroll: new Map(), // where each list of a narrow screen was scrolled, by course, for Back
     depth,
+    drawn: null, // the level of a narrow screen drawn last (see renderPanelLevel)
   };
   panelEl.dataset.side = side;
   panelEl.hidden = false;
@@ -872,6 +873,7 @@ function renderVenuePanel(venue) {
   const levels = panelIsFullWidth();
   panelEl.classList.toggle("levels", levels);
   if (levels) return renderPanelLevel(venue);
+  state.panel.drawn = null;
   const items = venue.items;
   const sel = items.find((c) => c.id === state.panel.selectedId) || items[0];
   state.panel.selectedId = sel.id;
@@ -944,6 +946,10 @@ function renderPanelLevel(venue) {
     const c = venue.items.find((x) => x.id === top.id);
     html = `${head(esc(venue.name), "", " vp-head-line")}<div class="vp-body"><article class="vp-detail">${panelDetailHtml(c)}</article></div>`;
   }
+  // New data draws the same level again: it keeps its scroll position and the focus.
+  const drawn = JSON.stringify(top);
+  if (state.panel.drawn === drawn) return redrawInPlace(html);
+  state.panel.drawn = drawn;
   panelEl.innerHTML = html;
   const list = panelEl.querySelector(".vp-list");
   if (list) {
@@ -951,6 +957,22 @@ function renderPanelLevel(venue) {
     list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
   }
   panelEl.querySelector(".vp-head h2").focus({ preventScroll: true });
+}
+
+// The level shown, drawn anew: what was scrolled stays scrolled, and the focus stays on the
+// same row or button (or, if that is gone, in the panel).
+function redrawInPlace(html) {
+  const scrolled = panelEl.querySelector(".vp-body > *")?.scrollTop ?? 0;
+  const focused = panelEl.contains(document.activeElement) ? focusSelector(document.activeElement) : null;
+  panelEl.innerHTML = html;
+  panelEl.querySelector(".vp-body > *").scrollTop = scrolled;
+  if (focused) (panelEl.querySelector(focused) ?? panelEl.querySelector(".vp-head h2")).focus({ preventScroll: true });
+}
+
+// A selector that finds a focused element of the panel again after the panel is drawn anew.
+function focusSelector(el) {
+  const attr = ["data-id", "data-course", "data-all", "data-back", "data-close", "data-series"].find((a) => el.hasAttribute(a));
+  return attr ? `[${attr}="${CSS.escape(el.getAttribute(attr))}"]` : ".vp-head h2";
 }
 
 // One level forward or back on a narrow screen. A list being left keeps its scroll position.
